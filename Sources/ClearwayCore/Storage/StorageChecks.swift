@@ -1,0 +1,118 @@
+import Foundation
+import CoreGraphics
+
+/// Self-checks for the Storage group. Returns failure messages; empty means everything passed.
+public enum StorageChecks {
+    public static func run() -> [String] {
+        var f: [String] = []
+        f += treemapChecks()
+        f += ruleChecks()
+        f += parserChecks()
+        return f
+    }
+
+    static func treemapChecks() -> [String] {
+        var f: [String] = []
+        let cases: [([Double], CGRect)] = [
+            ([6, 6, 4, 3, 2, 2, 1], CGRect(x: 0, y: 0, width: 600, height: 400)),
+            ([100], CGRect(x: 10, y: 20, width: 300, height: 50)),
+            ([1, 1, 1, 1], CGRect(x: 0, y: 0, width: 100, height: 100)),
+            ([500, 1, 0.5, 30, 0, 12, 7, 7, 7, 900, 2], CGRect(x: 5, y: 5, width: 1000, height: 300)),
+            ((1...60).map { Double($0 * $0) }, CGRect(x: 0, y: 0, width: 400, height: 900)),
+        ]
+        for (n, (sizes, bounds)) in cases.enumerated() {
+            let rects = Treemap.squarify(sizes: sizes, in: bounds)
+            if rects.count != sizes.count { f.append("treemap \(n): \(rects.count) rects for \(sizes.count) sizes"); continue }
+            let total = sizes.reduce(0) { $0 + max(0, $1) }
+            let boundsArea = Double(bounds.width * bounds.height)
+            var sumArea = 0.0
+            for (i, r) in rects.enumerated() {
+                let eps: CGFloat = 0.01
+                if r.minX < bounds.minX - eps || r.minY < bounds.minY - eps || r.maxX > bounds.maxX + eps || r.maxY > bounds.maxY + eps {
+                    f.append("treemap \(n): rect \(i) \(r) outside \(bounds)")
+                }
+                let expected = max(0, sizes[i]) / total * boundsArea
+                let area = Double(r.width * r.height)
+                sumArea += area
+                if abs(area - expected) > max(0.5, expected * 0.001) {
+                    f.append("treemap \(n): rect \(i) area \(area) expected \(expected)")
+                }
+            }
+            if abs(sumArea - boundsArea) > 1 { f.append("treemap \(n): areas sum \(sumArea) != \(boundsArea)") }
+            // No overlaps between non-empty rects.
+            for i in rects.indices { for j in rects.indices where j > i {
+                let inter = rects[i].intersection(rects[j])
+                if !inter.isNull, inter.width > 0.01, inter.height > 0.01 { f.append("treemap \(n): rects \(i) and \(j) overlap") }
+            } }
+        }
+        if Treemap.squarify(sizes: [], in: CGRect(x: 0, y: 0, width: 10, height: 10)).count != 0 { f.append("treemap: empty input") }
+        if Treemap.squarify(sizes: [0, 0], in: CGRect(x: 0, y: 0, width: 10, height: 10)).contains(where: { $0.width * $0.height > 0 }) {
+            f.append("treemap: zero sizes should give empty rects")
+        }
+        // Squarified aspect ratios should stay reasonable for equal sizes.
+        let sq = Treemap.squarify(sizes: [1, 1, 1, 1], in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        if sq.contains(where: { max($0.width / $0.height, $0.height / $0.width) > 1.01 }) { f.append("treemap: four equal items should be squares") }
+        return f
+    }
+
+    static func ruleChecks() -> [String] {
+        var f: [String] = []
+        // Claude builds: keep active + newest, numeric ordering (2.1.10 > 2.1.9).
+        let v = ["2.1.9", "2.1.10", "2.1.335", "2.1.340", "2.1.336"]
+        let r1 = Set(CleanupRules.claudeBuildsToRemove(versions: v, active: "2.1.336"))
+        if r1 != ["2.1.9", "2.1.10", "2.1.335"] { f.append("claude builds keep-rule: got \(r1.sorted())") }
+        let r2 = Set(CleanupRules.claudeBuildsToRemove(versions: v, active: "2.1.340"))
+        if r2.contains("2.1.340") || r2.count != 4 { f.append("claude builds active==newest: got \(r2.sorted())") }
+        if !CleanupRules.claudeBuildsToRemove(versions: ["2.1.1"], active: nil).isEmpty { f.append("claude builds: single version must be kept") }
+        let r3 = CleanupRules.claudeBuildsToRemove(versions: ["1.0.2", "1.0.10"], active: nil)
+        if r3 != ["1.0.2"] { f.append("claude builds numeric order: got \(r3)") }
+
+        // Obsolete extensions JSON.
+        let json = Data(#"{"anthropic.claude-code-2.1.336-darwin-arm64":true,"ms-python.python-1.0":false,"../evil":true}"#.utf8)
+        let names = CleanupRules.obsoleteExtensionNames(json: json)
+        if names != ["anthropic.claude-code-2.1.336-darwin-arm64"] { f.append("obsolete extensions: got \(names)") }
+        if !CleanupRules.obsoleteExtensionNames(json: Data("nope".utf8)).isEmpty { f.append("obsolete extensions: bad JSON should give nothing") }
+
+        // Caches.
+        for bad in ["CloudKit", "com.apple.bird", "com.apple.Spotlight", "Homebrew", "Yarn", "pip", "com.apple.akd"] where CleanupRules.isCleanableCache(name: bad) {
+            f.append("cache \(bad) should be skipped")
+        }
+        for ok in ["com.google.Chrome", "com.microsoft.VSCode.ShipIt", "ms-playwright"] where !CleanupRules.isCleanableCache(name: ok) {
+            f.append("cache \(ok) should be offered")
+        }
+
+        // Sessions / worktrees.
+        let now = Date()
+        if !CleanupRules.isStaleSession(modified: now.addingTimeInterval(-91 * 86400), days: 90, now: now) { f.append("session 91 days should be stale") }
+        if CleanupRules.isStaleSession(modified: now.addingTimeInterval(-10 * 86400), days: 90, now: now) { f.append("session 10 days should be kept") }
+        if !CleanupRules.isWorktreeRecent(modified: now.addingTimeInterval(-3600), now: now) { f.append("worktree 1h old should be recent") }
+        if CleanupRules.isWorktreeRecent(modified: now.addingTimeInterval(-2 * 86400), now: now) { f.append("worktree 2 days old should not be recent") }
+        if CleanupRules.uncommittedCount(porcelain: " M a.swift\n?? b.txt\n\n") != 2 { f.append("porcelain count") }
+
+        // Misc.
+        if !CleanupRules.isIOSUpdateFolder("iPhone Software Updates") || CleanupRules.isIOSUpdateFolder("Music") { f.append("iOS update folder match") }
+        if CleanupRules.ollamaModelsPath(env: ["OLLAMA_MODELS": "/Volumes/X/models"]) != "/Volumes/X/models" { f.append("OLLAMA_MODELS not honoured") }
+        if CleanupRules.huggingFaceHubPath(env: ["HF_HOME": "/hf"]) != "/hf/hub" { f.append("HF_HOME not honoured") }
+        if Set(CleanupRules.all.map(\.id)).count != CleanupRules.all.count { f.append("duplicate rule ids") }
+        if CleanupRules.rule(CleanupRules.trashID)?.safety != .review { f.append("Trash must be Review") }
+        return f
+    }
+
+    static func parserChecks() -> [String] {
+        var f: [String] = []
+        let swap = "vm.swapusage: total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)"
+        if LibraryClassifier.swapUsed(sysctlOutput: swap) != Int64(1024.5 * 1024 * 1024) { f.append("swap used parse") }
+        if LibraryClassifier.swapTotal(sysctlOutput: swap) != 2048 * 1024 * 1024 { f.append("swap total parse") }
+        let tm = "Snapshots for disk /:\ncom.apple.TimeMachine.2026-12-01-101010.local\ncom.apple.TimeMachine.2026-12-02-101010.local\n"
+        if LibraryClassifier.snapshotCount(tmutilOutput: tm) != 2 { f.append("tmutil snapshot count") }
+        if LibraryClassifier.kind(forTopLevel: "Caches") != .safe { f.append("Caches should be safe") }
+        if LibraryClassifier.kind(forTopLevel: "Mail") != .personal { f.append("Mail should be personal") }
+        if LibraryClassifier.kind(forTopLevel: "Application Support") != .appData { f.append("Application Support should be app data") }
+        if LibraryClassifier.kind(forTopLevel: "Biome") != .managed { f.append("Biome should be managed") }
+        let g = StorageSnapshot.growth(previous: ["/a": 100, "/b": 500], current: ["/a": 300, "/b": 400, "/c": 9])
+        if g.count != 1 || g.first?.path != "/a" || g.first?.delta != 200 { f.append("snapshot growth") }
+        let old = MapEntry(url: URL(fileURLWithPath: "/x"), size: 1, newest: Date().addingTimeInterval(-400 * 86400), isDirectory: true)
+        if !old.isUnused() { f.append("400-day-old folder should be unused") }
+        return f
+    }
+}

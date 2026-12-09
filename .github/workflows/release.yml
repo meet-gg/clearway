@@ -1,0 +1,22 @@
+# Builds a universal Clearway.app and attaches it to a GitHub release when a tag like v0.1.0 is pushed.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: scripts/bundle.sh --universal
+      - name: Checks
+        run: swift run ClearwayChecks
+      - name: Package
+        run: cd build && ditto -c -k --keepParent Clearway.app "Clearway-${GITHUB_REF_NAME}.zip"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "build/Clearway-${GITHUB_REF_NAME}.zip" --title "Clearway ${GITHUB_REF_NAME}" --generate-notes
