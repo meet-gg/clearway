@@ -15,23 +15,23 @@ major=$(sw_vers -productVersion | cut -d. -f1)
 
 # Use /Applications if writable, otherwise ~/Applications.
 DEST="/Applications"
-[[ -w "$DEST" ]] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
+[[ -w "${DEST}" ]] || { DEST="$HOME/Applications"; mkdir -p "${DEST}"; }
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-say "Downloading the latest Clearway…"
+say "Downloading the latest Clearway..."
 curl -fL --progress-bar "$URL" -o "$TMP/Clearway.zip" || fail "Download failed. Check $URL"
 
-say "Installing to $DEST…"
+say "Installing to ${DEST}..."
 ditto -x -k "$TMP/Clearway.zip" "$TMP"
 [[ -d "$TMP/Clearway.app" ]] || fail "The download didn't contain Clearway.app."
 pkill -x Clearway 2>/dev/null || true
-rm -rf "$DEST/Clearway.app"
-mv "$TMP/Clearway.app" "$DEST/"
+rm -rf "${DEST}/Clearway.app"
+mv "$TMP/Clearway.app" "${DEST}/"
 
 # The app isn't notarized yet; clear the download quarantine so macOS lets it open.
-xattr -cr "$DEST/Clearway.app"
+xattr -cr "${DEST}/Clearway.app"
 
-say "Done. Opening Clearway…"
-open "$DEST/Clearway.app"
+say "Done. Opening Clearway..."
+open "${DEST}/Clearway.app"

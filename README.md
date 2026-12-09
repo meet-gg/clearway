@@ -53,16 +53,19 @@ Don't use sudo and don't change anything else on my Mac.
 
 > Chat-only assistants (e.g. the Claude or Gemini website) can't run commands. Paste the prompt anyway and they'll walk you through the same steps.
 
-### Manual download
+### Download the DMG
 
-1. Download **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** from the [latest release](https://github.com/meet-gg/clearway/releases/latest).
-2. Unzip it and drag **Clearway.app** into **Applications**.
-3. Open it. The first time, macOS shows *"Apple could not verify Clearway…"*, because the app isn't notarized yet. To allow it, either:
+1. Download **[Clearway.dmg](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.dmg)** (universal: Apple silicon and Intel).
+2. Open it and drag **Clearway** onto the **Applications** shortcut in the window.
+3. Eject the "Clearway" disk in Finder's sidebar.
+4. Open Clearway from Applications. The first time, macOS shows *"Apple could not verify Clearway…"*, because the app isn't notarized yet. To allow it, either:
    - go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or
    - run this in Terminal:
      ```sh
      xattr -cr /Applications/Clearway.app
      ```
+
+Prefer a zip? **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** contains the same app. All versions are on the [Releases page](https://github.com/meet-gg/clearway/releases).
 
 ### After installing
 
@@ -146,17 +149,17 @@ Sources/
     Features/<Area>/   one file per tool
   ClearwayChecks/      self-check runner
 scripts/
-  bundle.sh            build + package the .app
+  bundle.sh            build the .app (--universal for Apple silicon + Intel)
+  make-dmg.sh          universal build + Clearway.dmg and Clearway.zip for releases
   install.sh           one-line installer
 ```
 
 ### Releasing
 
-Push a version tag and GitHub Actions builds the app and publishes a release:
+Bump the version in `scripts/bundle.sh`, then either:
 
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
+- **Build locally:** run `scripts/make-dmg.sh`, create a release on GitHub and attach `build/Clearway.dmg` and `build/Clearway.zip` (keep these exact names; the download links and installer use them), or
+- **Let CI do it:** `git tag v0.2.0 && git push origin v0.2.0`, and GitHub Actions builds and publishes the release.
 
 ---
 
