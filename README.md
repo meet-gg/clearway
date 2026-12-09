@@ -31,6 +31,28 @@ curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/insta
 
 It downloads the latest release, puts **Clearway.app** in Applications and opens it. Run the same line again any time to update.
 
+### With an AI assistant (Claude Code, Gemini CLI, Codex…)
+
+Copy this prompt and paste it into an AI coding assistant that can run Terminal commands:
+
+```text
+Install the Mac app "Clearway" (open source: https://github.com/meet-gg/clearway) on this Mac.
+
+1. Check this is macOS 14 or later (`sw_vers -productVersion`). If it's older, stop and tell me.
+2. Run the official installer and show me its output:
+   curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
+3. If the download fails, build from source instead:
+   - make sure the Command Line Tools are installed (`xcode-select -p`, otherwise ask me to run `xcode-select --install`)
+   - git clone https://github.com/meet-gg/clearway.git /tmp/clearway && cd /tmp/clearway
+   - scripts/bundle.sh
+   - move build/Clearway.app to /Applications, run `xattr -cr /Applications/Clearway.app`, then open it
+4. Confirm Clearway is in /Applications and running.
+
+Don't use sudo and don't change anything else on my Mac.
+```
+
+> Chat-only assistants (e.g. the Claude or Gemini website) can't run commands. Paste the prompt anyway and they'll walk you through the same steps.
+
 ### Manual download
 
 1. Download **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** from the [latest release](https://github.com/meet-gg/clearway/releases/latest).
