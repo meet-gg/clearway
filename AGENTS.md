@@ -7,7 +7,7 @@ Read automatically by Claude Code (via `CLAUDE.md`), Gemini CLI, Codex and simil
 - Preferred: `curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash`
 - From source (needs only the Command Line Tools: `xcode-select --install`):
   `scripts/bundle.sh`, then move `build/Clearway.app` to `/Applications`, run `xattr -cr /Applications/Clearway.app`, and open it.
-- Never use `sudo`. The app isn't notarized; clearing quarantine with `xattr -cr` is expected.
+- Never use `sudo`. The app isn't notarized; the installer clears quarantine (`xattr -cr`) and re-signs ad-hoc (`codesign --force --deep --sign -`). If it fails, report the installer's exact output.
 
 ## Working on the code
 - SwiftPM project, Swift 5 language mode, macOS 14+. No Xcode project and no XCTest.

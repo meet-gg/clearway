@@ -34,20 +34,26 @@
    curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
    ```
 
-3. You'll see:
+3. Wait about 20 seconds. The installer checks each step and ends with:
 
    ```text
-   ==> Downloading the latest Clearway...
-   ==> Installing to /Applications...
-   ==> Done. Opening Clearway...
+   ==> Checking this Mac            OK supported
+   ==> Downloading the latest Clearway   OK version 0.1.1
+   ==> Installing to /Applications  OK
+   ==> Allowing Clearway to open    OK ready
+   ==> Opening Clearway             OK running
+
+   Done! Clearway 0.1.1 is installed in /Applications and open.
    ```
 
-That's it: Clearway is in **Applications** and opens without a warning. Run the same line again any time to **update**.
+That's it: Clearway is in **Applications** and opens without any warning. Run the same line again any time to **update**.
+
+**If a step fails**, the installer stops and prints the exact reason (wrong macOS version, no internet, crash on launch…). Copy that output into a [new issue](https://github.com/meet-gg/clearway/issues/new) and we'll fix it.
 
 <details>
 <summary>What does the script do?</summary>
 
-[`scripts/install.sh`](scripts/install.sh) checks your macOS version, downloads `Clearway.zip` from the latest GitHub release, moves **Clearway.app** into `/Applications` (or `~/Applications` if you can't write there), removes the download quarantine flag with `xattr -cr`, and opens the app. No `sudo`, nothing else is changed.
+[`scripts/install.sh`](scripts/install.sh) checks your macOS version, downloads `Clearway.zip` from the latest GitHub release, moves **Clearway.app** into `/Applications` (or `~/Applications` if you can't write there), removes the download quarantine flag (`xattr -cr`), signs the app for your Mac (`codesign --sign -`) so macOS doesn't call it "damaged", opens it, and checks that it's running. If it crashes, it shows the crash report. No `sudo`, nothing else is changed.
 </details>
 
 ### 💿 Option 2: Download the DMG
@@ -108,6 +114,7 @@ Don't use sudo and don't change anything else on my Mac.
 | It opened from the DMG and behaves oddly | Quit it, drag it into **Applications**, eject the DMG and open it from Applications. |
 | *"You can't use this version… requires macOS 14"* | Clearway needs macOS 14 Sonoma or later. Check under **Apple menu › About This Mac**. |
 | `curl: (22) … 404` in Terminal | The release is missing files. Please [open an issue](https://github.com/meet-gg/clearway/issues). |
+| Anything else | Use the [Terminal install](#-option-1-terminal-recommended-no-warning). It fixes the common problems itself and prints the exact error if something still fails. |
 
 ### After installing
 
