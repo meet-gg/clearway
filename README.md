@@ -21,19 +21,63 @@
 
 ## ⚡ Install
 
-### One line (recommended)
+> **Requirements:** macOS 14 Sonoma or later, on Apple silicon or Intel.
+>
+> **Heads-up:** Clearway is free and open source, but it isn't notarized by Apple yet (that needs a paid developer account). So if you install by **downloading the DMG in a browser**, macOS shows a one-time *"Clearway" Not Opened* warning, and you need about 30 seconds to allow it ([steps below](#-download-the-dmg)). The **Terminal install** avoids that warning completely.
 
-Open **Terminal** and paste:
+### ✅ Option 1: Terminal (recommended, no warning)
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
-```
+1. Open **Terminal** (press **⌘ Space**, type `Terminal`, press **Return**).
+2. Paste this line and press **Return**:
 
-It downloads the latest release, puts **Clearway.app** in Applications and opens it. Run the same line again any time to update.
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
+   ```
 
-### With an AI assistant (Claude Code, Gemini CLI, Codex…)
+3. You'll see:
 
-Copy this prompt and paste it into an AI coding assistant that can run Terminal commands:
+   ```text
+   ==> Downloading the latest Clearway...
+   ==> Installing to /Applications...
+   ==> Done. Opening Clearway...
+   ```
+
+That's it: Clearway is in **Applications** and opens without a warning. Run the same line again any time to **update**.
+
+<details>
+<summary>What does the script do?</summary>
+
+[`scripts/install.sh`](scripts/install.sh) checks your macOS version, downloads `Clearway.zip` from the latest GitHub release, moves **Clearway.app** into `/Applications` (or `~/Applications` if you can't write there), removes the download quarantine flag with `xattr -cr`, and opens the app. No `sudo`, nothing else is changed.
+</details>
+
+### 💿 Option 2: Download the DMG
+
+1. Download **[Clearway.dmg](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.dmg)** and open it.
+2. **Drag Clearway onto the Applications folder** in that window. Don't open it from the DMG window.
+3. Eject the **Clearway** disk (the ⏏ button next to it in Finder's sidebar).
+4. Open **Clearway** from your Applications folder. macOS shows:
+
+   > **"Clearway" Not Opened**: Apple could not verify "Clearway" is free of malware…
+
+   Click **Done** (**not** "Move to Bin"), then allow it **once**:
+
+   1. Open **System Settings › Privacy & Security**.
+   2. Scroll down to **Security**. You'll see *"Clearway" was blocked to protect your Mac.*
+   3. Click **Open Anyway**, enter your Mac password, then click **Open Anyway** again.
+
+   **Or** skip those clicks: open Terminal and run:
+
+   ```sh
+   xattr -cr /Applications/Clearway.app && open /Applications/Clearway.app
+   ```
+
+From then on, Clearway opens normally like any other app.
+
+Prefer a zip? **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** contains the same app; the same one-time step applies. All versions are on the [Releases page](https://github.com/meet-gg/clearway/releases).
+
+### 🤖 Option 3: Ask an AI assistant (Claude Code, Gemini CLI, Codex…)
+
+Paste this into an AI coding assistant that can run Terminal commands:
 
 ```text
 Install the Mac app "Clearway" (open source: https://github.com/meet-gg/clearway) on this Mac.
@@ -41,7 +85,7 @@ Install the Mac app "Clearway" (open source: https://github.com/meet-gg/clearway
 1. Check this is macOS 14 or later (`sw_vers -productVersion`). If it's older, stop and tell me.
 2. Run the official installer and show me its output:
    curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
-3. If the download fails, build from source instead:
+3. If that fails, build from source instead:
    - make sure the Command Line Tools are installed (`xcode-select -p`, otherwise ask me to run `xcode-select --install`)
    - git clone https://github.com/meet-gg/clearway.git /tmp/clearway && cd /tmp/clearway
    - scripts/bundle.sh
@@ -51,29 +95,26 @@ Install the Mac app "Clearway" (open source: https://github.com/meet-gg/clearway
 Don't use sudo and don't change anything else on my Mac.
 ```
 
-> Chat-only assistants (e.g. the Claude or Gemini website) can't run commands. Paste the prompt anyway and they'll walk you through the same steps.
+> Chat-only assistants (the Claude or Gemini websites) can't run commands. Paste the prompt anyway and they'll walk you through the steps.
 
-### Download the DMG
+### 🛟 Troubleshooting
 
-1. Download **[Clearway.dmg](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.dmg)** (universal: Apple silicon and Intel).
-2. Open it and drag **Clearway** onto the **Applications** shortcut in the window.
-3. Eject the "Clearway" disk in Finder's sidebar.
-4. Open Clearway from Applications. The first time, macOS shows *"Apple could not verify Clearway…"*, because the app isn't notarized yet. To allow it, either:
-   - go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or
-   - run this in Terminal:
-     ```sh
-     xattr -cr /Applications/Clearway.app
-     ```
-
-Prefer a zip? **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** contains the same app. All versions are on the [Releases page](https://github.com/meet-gg/clearway/releases).
+| You see | Fix |
+|---|---|
+| **"Clearway" Not Opened** / *Apple could not verify…* | Expected for a non-notarized app. Click **Done**, then **System Settings › Privacy & Security › Open Anyway**, or run `xattr -cr /Applications/Clearway.app`. |
+| No **Open Anyway** button | It only appears after you try to open the app once, and for about an hour after. Open Clearway again, then go back to Privacy & Security. Or use the `xattr` command. |
+| *"Clearway" is damaged and can't be opened* | Same cause, same fix: `xattr -cr /Applications/Clearway.app`. The app isn't actually damaged. |
+| I clicked **Move to Bin** | Take it out of the Bin, or download it again, then follow the steps above. |
+| It opened from the DMG and behaves oddly | Quit it, drag it into **Applications**, eject the DMG and open it from Applications. |
+| *"You can't use this version… requires macOS 14"* | Clearway needs macOS 14 Sonoma or later. Check under **Apple menu › About This Mac**. |
+| `curl: (22) … 404` in Terminal | The release is missing files. Please [open an issue](https://github.com/meet-gg/clearway/issues). |
 
 ### After installing
 
-- **Full Disk Access (optional):** lets Clearway measure Safari data, iPhone backups, Mail downloads and the Trash. The welcome screen has a button that opens the right setting. Everything else works without it.
+- **Welcome screen:** a short intro, and an optional button to grant **Full Disk Access**. That lets Clearway measure Safari data, iPhone backups, Mail downloads and the Trash. Everything else works without it.
 - **Menu bar:** press **⌥⌘S** from anywhere to open the menu bar panel.
 - **Command bar:** press **⌘K** inside the app to jump to any tool.
-
-> **Requirements:** macOS 14 Sonoma or later, on Apple silicon or Intel.
+- **Uninstall:** quit Clearway and drag it from Applications to the Bin. Optionally also delete `~/Library/Application Support/Clearway`.
 
 ---
 
@@ -172,7 +213,7 @@ Yes. Apps rebuild them automatically; the only cost is a slightly slower first l
 Open the Trash and use **Put Back**, or go to **Settings › Recently removed**. Nothing is gone until you empty the Trash.
 
 **Why does macOS say it can't verify the app?**
-Clearway isn't notarized by Apple yet (that needs a paid developer account). Use **Open Anyway** or the `xattr` command above, or build it yourself from source.
+Clearway isn't notarized by Apple yet (that needs a paid developer account). Use the [Terminal install](#-option-1-terminal-recommended-no-warning) or the one-time steps in [Download the DMG](#-option-2-download-the-dmg).
 
 **Why do some developer tools show up as "Suspicious" in Malware Removal?**
 The scan flags real warning signs, such as scripts running from hidden folders or unsigned programs. Legitimate tools sometimes do this too, so review before removing.
