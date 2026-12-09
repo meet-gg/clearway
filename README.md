@@ -1,52 +1,163 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="128" height="128" alt="Clearway logo">
+
 # Clearway
 
-A free, open-source Mac cleaner that explains every item before anything is removed.
+**A free, open-source Mac cleaner that explains every item before anything is removed.**
 
-Clearway shows what's filling your disk (caches, logs, developer and AI-tool leftovers, old apps, large and duplicate files) and checks your Mac's health and security. Scans only read. Everything you remove goes to the Trash and can be put back.
+[![Latest release](https://img.shields.io/github/v/release/meet-gg/clearway?color=3ebda8&label=download)](https://github.com/meet-gg/clearway/releases/latest)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111?logo=apple)
+![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Requires macOS 14 Sonoma or later** (Apple silicon or Intel).
+[Install](#-install) · [Features](#-features) · [Safety](#-safety--privacy) · [Build from source](#-build-from-source) · [FAQ](#-faq)
 
-## Download
+<img src="docs/assets/clean-up.png" width="860" alt="Clearway Clean Up screen">
 
-1. Get the latest `Clearway-vX.Y.Z.zip` from [Releases](https://github.com/meet-gg/clearway/releases), unzip it, and move **Clearway.app** to Applications.
-2. The app isn't notarized by Apple yet, so the first launch is blocked. To allow it, either:
-   - open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or
-   - run `xattr -cr /Applications/Clearway.app` in Terminal.
-3. Optional: grant **Full Disk Access** (the welcome screen links to it) so Clearway can measure Safari data, device backups and Mail downloads.
+</div>
 
-## Features
+---
 
-| Area | Tools |
-|---|---|
-| Home | Overview, Smart Care (one-pass scan + scheduled reminders), My Activity |
-| Storage | Clean Up, System Data breakdown, Storage Map (treemap) |
-| Declutter | Uninstaller (with leftovers), Large & Old Files, Duplicates, Similar Photos, Cloud Cleanup |
-| Mac health | Performance, Maintenance tasks, App Updates, Extensions |
-| Protection | Security checklist, Malware Removal, App Permissions, Privacy traces, Shredder |
+## ⚡ Install
 
-Also: a menu bar monitor (⌥⌘S), a command bar (⌘K), excluded folders, "Never touch this", and Recently removed with Put Back.
+### One line (recommended)
 
-**Privacy:** no account and no analytics. Nothing about your files leaves your Mac. The Updates tool only sends app identifiers to the App Store, Homebrew's catalogue and each app's own update feed.
+Open **Terminal** and paste:
 
-## Build from source
 ```sh
-scripts/bundle.sh            # builds build/Clearway.app (add --universal for Intel too)
-open build/Clearway.app
-open build/Clearway.app --args --tool cleanUp   # open a specific page
-swift run ClearwayChecks     # self-checks (no XCTest with Command Line Tools)
+curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
 ```
 
-## Layout
-- `Sources/ClearwayCore`: scanners, safety rules, Trash/Put Back, settings (no UI). One folder per area: `Storage/`, `Declutter/`, `Health/`, `Protection/`.
-- `Sources/Clearway`: SwiftUI app. `App/` (shell, sidebar, menu bar scene), `Design/` (theme + shared components), `Features/<Area>/`.
+It downloads the latest release, puts **Clearway.app** in Applications and opens it. Run the same line again any time to update.
 
-## Notes
-- Full Disk Access is optional. It unlocks Safari data, device backups, Mail downloads and the permissions list.
-- Admin tasks (flush DNS, reindex Spotlight, thin snapshots, purge) use the standard macOS password prompt. There is no privileged helper yet; one needs Xcode and a Developer ID.
-- Builds are ad-hoc signed. Pushing a `v*` tag builds a release automatically (`.github/workflows/release.yml`).
+### Manual download
 
-## Disclaimer
-Clearway moves files to the Trash and runs macOS maintenance commands. Review what's selected before cleaning. Provided as-is under the MIT License.
+1. Download **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** from the [latest release](https://github.com/meet-gg/clearway/releases/latest).
+2. Unzip it and drag **Clearway.app** into **Applications**.
+3. Open it. The first time, macOS shows *"Apple could not verify Clearway…"*, because the app isn't notarized yet. To allow it, either:
+   - go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**, or
+   - run this in Terminal:
+     ```sh
+     xattr -cr /Applications/Clearway.app
+     ```
 
-## License
-[MIT](LICENSE)
+### After installing
+
+- **Full Disk Access (optional):** lets Clearway measure Safari data, iPhone backups, Mail downloads and the Trash. The welcome screen has a button that opens the right setting. Everything else works without it.
+- **Menu bar:** press **⌥⌘S** from anywhere to open the menu bar panel.
+- **Command bar:** press **⌘K** inside the app to jump to any tool.
+
+> **Requirements:** macOS 14 Sonoma or later, on Apple silicon or Intel.
+
+---
+
+## ✨ Features
+
+| | Tool | What it does |
+|---|---|---|
+| 🏠 | **Overview** | Disk at a glance, where your space goes, shortcuts to every tool |
+| ✨ | **Smart Care** | One pass over everything, one short plan. Optional weekly/monthly reminders |
+| 📈 | **My Activity** | Space freed, free-space trend, recently removed items |
+| 🗑️ | **Clean Up** | App caches, logs, package-manager caches (npm, Gradle, Cargo, Bun, pip, Homebrew), Xcode data, and **AI coding tool leftovers** (Cursor, VS Code, Windsurf, Claude, Codex, Copilot: caches, old builds, stale chat sessions, agent worktrees, local models) |
+| 🗂️ | **System Data** | What's really inside the grey "System Data" bar: Library folders, snapshots, purgeable space, swap |
+| 🟩 | **Storage Map** | Treemap of your home folder, with "grew since last scan" and "unused for a year" |
+| 📦 | **Uninstaller** | Remove apps **with** their leftover files, and find leftovers from apps you already deleted |
+| 📄 | **Large & Old Files** | Big, forgotten files, filtered by size, type and age |
+| 👯 | **Duplicates** | Byte-identical files (SHA-256). One copy is always kept |
+| 🖼️ | **Similar Photos** | Near-identical shots and old screenshots (Vision). Never touches your Photos library |
+| ☁️ | **Cloud Cleanup** | Make iCloud Drive, Dropbox and Google Drive files online-only to free local space |
+| ⚡ | **Performance** | Live memory, CPU, temperature and uptime; login and background items; heaviest apps |
+| 🛠️ | **Maintenance** | Flush DNS, reindex Spotlight, thin snapshots, free purgeable space and more, each explained first |
+| ⬇️ | **Updates** | Finds newer versions using each app's update feed, the App Store and Homebrew |
+| 🧩 | **Extensions** | Browser extensions (Safari, Chrome, Brave, Edge, Arc, Firefox) and system plug-ins |
+| 🛡️ | **Security** | Gatekeeper, XProtect, SIP, FileVault and Firewall status, plus what starts automatically |
+| 🐞 | **Malware Removal** | Known adware, suspicious startup items, unsigned downloads, configuration profiles |
+| ✋ | **App Permissions** | Which apps can use camera, mic, screen, files, accessibility and more |
+| 🔒 | **Privacy** | Browser history, cookies and caches, recent items, saved Wi-Fi networks |
+| ✂️ | **Shredder** | Find sensitive files (statements, IDs, keys) and overwrite them before deleting |
+
+<div align="center">
+<img src="docs/assets/performance.png" width="420" alt="Performance">&nbsp;
+<img src="docs/assets/malware.png" width="420" alt="Malware Removal">
+</div>
+
+---
+
+## 🔐 Safety & privacy
+
+- **Scanning changes nothing.** You review every item first; only items marked *Safe* are pre-ticked.
+- **Everything goes to the Trash.** An undo banner appears after each action, and **Settings › Recently removed** keeps a 30-day history with **Put Back**. (Shredder is the one exception, and it warns you.)
+- **Protected locations are refused:** `/System`, Apple's apps, your top-level home folders, and anything you add under **Settings › Safety › Excluded folders** or mark **Never touch this**.
+- **Stays on your Mac.** No account, no analytics. The Updates tool only sends app identifiers to the App Store, Homebrew's catalogue and each app's own update feed.
+- **Admin tasks** use the standard macOS password prompt. Nothing runs as root in the background.
+
+---
+
+## 🧑‍💻 Build from source
+
+You need macOS 14+ and the Xcode **Command Line Tools** (`xcode-select --install`). Full Xcode isn't required.
+
+```sh
+git clone https://github.com/meet-gg/clearway.git
+cd clearway
+scripts/bundle.sh             # builds build/Clearway.app (add --universal for Intel too)
+open build/Clearway.app
+```
+
+Useful extras:
+
+```sh
+swift run ClearwayChecks                          # self-checks for every area
+open build/Clearway.app --args --tool cleanUp     # open straight to a page
+```
+
+### Project layout
+
+```
+Sources/
+  ClearwayCore/        scanners, safety rules, Trash & Put Back, settings (no UI)
+    Storage/ Declutter/ Health/ Protection/
+  Clearway/            SwiftUI app
+    App/               app entry, sidebar, menu bar scene
+    Design/            theme and shared components
+    Features/<Area>/   one file per tool
+  ClearwayChecks/      self-check runner
+scripts/
+  bundle.sh            build + package the .app
+  install.sh           one-line installer
+```
+
+### Releasing
+
+Push a version tag and GitHub Actions builds the app and publishes a release:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+---
+
+## ❓ FAQ
+
+**Is it safe to delete caches?**
+Yes. Apps rebuild them automatically; the only cost is a slightly slower first launch. Anything less certain is marked *Review* and left unticked.
+
+**I removed something by mistake.**
+Open the Trash and use **Put Back**, or go to **Settings › Recently removed**. Nothing is gone until you empty the Trash.
+
+**Why does macOS say it can't verify the app?**
+Clearway isn't notarized by Apple yet (that needs a paid developer account). Use **Open Anyway** or the `xattr` command above, or build it yourself from source.
+
+**Why do some developer tools show up as "Suspicious" in Malware Removal?**
+The scan flags real warning signs, such as scripts running from hidden folders or unsigned programs. Legitimate tools sometimes do this too, so review before removing.
+
+---
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome. Please run `swift run ClearwayChecks` before opening a PR.
+
+## 📄 License
+
+[MIT](LICENSE) © meet-gg. Clearway is provided as-is; review what's selected before cleaning.

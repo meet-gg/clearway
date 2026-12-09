@@ -15,8 +15,12 @@ jobs:
       - name: Checks
         run: swift run ClearwayChecks
       - name: Package
-        run: cd build && ditto -c -k --keepParent Clearway.app "Clearway-${GITHUB_REF_NAME}.zip"
+        run: |
+          cd build
+          ditto -c -k --keepParent Clearway.app "Clearway-${GITHUB_REF_NAME}.zip"
+          # Fixed name so releases/latest/download/Clearway.zip always points at the newest build.
+          cp "Clearway-${GITHUB_REF_NAME}.zip" Clearway.zip
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "build/Clearway-${GITHUB_REF_NAME}.zip" --title "Clearway ${GITHUB_REF_NAME}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "build/Clearway-${GITHUB_REF_NAME}.zip" build/Clearway.zip --title "Clearway ${GITHUB_REF_NAME}" --generate-notes
