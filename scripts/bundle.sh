@@ -4,11 +4,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ARCHS=(--arch arm64)
-[[ "${1:-}" == "--universal" ]] && ARCHS=(--arch arm64 --arch x86_64)
+# Multi-arch `swift build` needs Xcode's build system, so build each architecture
+# separately (works with Command Line Tools only) and merge them with lipo.
+ARCH_LIST=(arm64)
+[[ "${1:-}" == "--universal" ]] && ARCH_LIST=(arm64 x86_64)
 
-swift build -c release --product Clearway "${ARCHS[@]}"
-BIN=$(swift build -c release --product Clearway "${ARCHS[@]}" --show-bin-path)/Clearway
+BINS=()
+for arch in "${ARCH_LIST[@]}"; do
+  swift build -c release --product Clearway --triple "$arch-apple-macosx14.0" --build-path ".build-$arch"
+  BINS+=("$(swift build -c release --product Clearway --triple "$arch-apple-macosx14.0" --build-path ".build-$arch" --show-bin-path)/Clearway")
+done
+BIN=build/Clearway-bin
+mkdir -p build
+lipo -create "${BINS[@]}" -output "$BIN"
 
 APP=build/Clearway.app
 rm -rf "$APP"
@@ -27,8 +35,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>Clearway</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.1.1</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
