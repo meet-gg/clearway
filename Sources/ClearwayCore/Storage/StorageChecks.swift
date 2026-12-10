@@ -70,6 +70,23 @@ public enum StorageChecks {
             ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Applications/Xcode_16.1.app"), bundleID: "com.apple.dt.Xcode", version: "16.1", modified: now),
             ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Applications/Xcode_16.2.app"), bundleID: "com.apple.dt.Xcode", version: "16.2", modified: now),
         ]
+        // A slow tool check doesn't hold up the scan: it reports "pending", then the next scan has the result.
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var first = "", second = 0
+        Task.detached {
+            let slow: @Sendable () async -> ([FoundFile], String?, [URL: String], ToolCommand?) = {
+                try? await Task.sleep(for: .milliseconds(600))
+                return ([FoundFile(url: URL(fileURLWithPath: "/tmp/x"), size: 1)], nil, [:], nil)
+            }
+            let a = await ToolCleanups.cached("qa-slow", deadline: 0.1, pending: "pending", slow)
+            try? await Task.sleep(for: .milliseconds(900))
+            let b = await ToolCleanups.cached("qa-slow", deadline: 0.1, pending: "pending", slow)
+            first = a.1 ?? ""; second = b.0.count
+            sem.signal()
+        }
+        sem.wait()
+        ToolCleanups.invalidate()
+        expect(first == "pending" && second == 1, "slow tool checks finish in the background")
         expect(ToolCleanups.extraCopies(xcodes).isEmpty, "side-by-side versions in /Applications are never offered")
         let extra = ToolCleanups.extraCopies(copies).map(\.0.url.path).sorted()
         expect(extra == ["/Users/x/Desktop/Baz 1.app", "/Users/x/Downloads/Foo.app"], "duplicate apps keep the /Applications copy, else the newest version")

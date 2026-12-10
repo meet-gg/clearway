@@ -109,12 +109,32 @@ public enum ToolCleanups {
     nonisolated(unsafe) private static var cache: [String: (Date, ([FoundFile], String?, [URL: String], ToolCommand?))] = [:]
     private static let lock = NSLock()
 
-    static func cached(_ key: String, ttl: TimeInterval = 600, _ make: () async -> ([FoundFile], String?, [URL: String], ToolCommand?)) async -> ([FoundFile], String?, [URL: String], ToolCommand?) {
+    nonisolated(unsafe) private static var running: [String: Task<([FoundFile], String?, [URL: String], ToolCommand?), Never>] = [:]
+
+    /// Returns a cached result, or starts the check in the background and waits up to `deadline`.
+    /// A slow tool (a big Homebrew install can take 30 s) never holds up the whole scan: it finishes
+    /// in the background and the next scan picks it up.
+    static func cached(_ key: String, ttl: TimeInterval = 600, deadline: TimeInterval = 8, pending: String,
+                       _ make: @escaping @Sendable () async -> ([FoundFile], String?, [URL: String], ToolCommand?)) async -> ([FoundFile], String?, [URL: String], ToolCommand?) {
         let hit = lock.withLock { cache[key] }
         if let hit, Date().timeIntervalSince(hit.0) < ttl { return hit.1 }
-        let v = await make()
-        lock.withLock { cache[key] = (Date(), v) }
-        return v
+        let task: Task<([FoundFile], String?, [URL: String], ToolCommand?), Never> = lock.withLock {
+            if let t = running[key] { return t }
+            let t = Task.detached {
+                let v = await make()
+                lock.withLock { cache[key] = (Date(), v); running[key] = nil }
+                return v
+            }
+            running[key] = t
+            return t
+        }
+        return await withTaskGroup(of: ([FoundFile], String?, [URL: String], ToolCommand?)?.self) { g in
+            g.addTask { await task.value }
+            g.addTask { try? await Task.sleep(for: .seconds(deadline)); return nil }
+            let first = await g.next() ?? nil
+            g.cancelAll()
+            return first ?? ([], pending, [:], nil)
+        }
     }
 
     public static func invalidate() { lock.withLock { cache = [:] } }
@@ -123,8 +143,8 @@ public enum ToolCleanups {
 
     static func homebrew() async -> ([FoundFile], String?, [URL: String], ToolCommand?) {
         guard let brew = brewPath else { return ([], nil, [:], nil) }
-        return await cached("brew") {
-            let r = await Shell.runAsync(brew, ["cleanup", "--dry-run"], timeout: 120, environment: toolEnv)
+        return await cached("brew", pending: "Still checking Homebrew. Scan again in a moment to include it.") {
+            let r = await Shell.runAsync(brew, ["cleanup", "--dry-run"], timeout: 300, environment: toolEnv)
             let files = parseBrewDryRun(r.output).map { item in
                 let u = URL(fileURLWithPath: item.path)
                 var isDir: ObjCBool = false
@@ -137,7 +157,7 @@ public enum ToolCleanups {
 
     static func docker() async -> ([FoundFile], String?, [URL: String], ToolCommand?) {
         guard let docker = dockerPath else { return ([], nil, [:], nil) }
-        return await cached("docker", ttl: 300) {
+        return await cached("docker", ttl: 300, pending: "Still checking Docker. Scan again in a moment to include it.") {
             let r = await Shell.runAsync(docker, ["system", "df", "--format", "{{json .}}"], timeout: 20, environment: toolEnv)
             guard r.ok else {
                 // Daemon not running: nothing can be measured or pruned.
@@ -154,7 +174,13 @@ public enum ToolCleanups {
     static func simulators() async -> ([FoundFile], String?, [URL: String], ToolCommand?) {
         let xcrun = "/usr/bin/xcrun"
         guard Shell.run(xcrun, ["--find", "simctl"], timeout: 10).ok else { return ([], nil, [:], nil) }
-        let r = await Shell.runAsync(xcrun, ["simctl", "list", "devices", "unavailable", "-j"], timeout: 30)
+        return await cached("simulators", ttl: 600, pending: "Still checking Xcode simulators. Scan again in a moment to include them.") {
+            await simulatorsNow(xcrun)
+        }
+    }
+
+    static func simulatorsNow(_ xcrun: String) async -> ([FoundFile], String?, [URL: String], ToolCommand?) {
+        let r = await Shell.runAsync(xcrun, ["simctl", "list", "devices", "unavailable", "-j"], timeout: 60)
         let root = FileSizer.url("~/Library/Developer/CoreSimulator/Devices")
         var notes: [URL: String] = [:]
         var urls: [URL] = []
