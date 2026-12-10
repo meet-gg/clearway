@@ -128,12 +128,17 @@ public enum ToolCleanups {
             running[key] = t
             return t
         }
-        return await withTaskGroup(of: ([FoundFile], String?, [URL: String], ToolCommand?)?.self) { g in
-            g.addTask { await task.value }
-            g.addTask { try? await Task.sleep(for: .seconds(deadline)); return nil }
-            let first = await g.next() ?? nil
-            g.cancelAll()
-            return first ?? ([], pending, [:], nil)
+        // Race the check against the deadline. (A task group would wait for the slow child anyway.)
+        typealias R = ([FoundFile], String?, [URL: String], ToolCommand?)
+        let settled = NSLock()
+        nonisolated(unsafe) var done = false
+        func claim() -> Bool { settled.withLock { if done { return false }; done = true; return true } }
+        return await withCheckedContinuation { (cont: CheckedContinuation<R, Never>) in
+            Task.detached { let v = await task.value; if claim() { cont.resume(returning: v) } }
+            Task.detached {
+                try? await Task.sleep(for: .seconds(deadline))
+                if claim() { cont.resume(returning: ([], pending, [:], nil)) }
+            }
         }
     }
 
