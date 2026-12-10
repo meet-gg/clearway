@@ -103,6 +103,34 @@ public enum HealthChecks {
         let idx = UpdateChecker.caskIndex(from: Data(cask.utf8))
         expect(idx["foo.app"] == "1.2.3,99" && idx["bar pro.app"] == "2.0", "cask index")
 
+        // Cask catalogue: bundle-id matching and download/homepage details
+        let cask2 = #"[{"token":"zed","version":"0.200.1","homepage":"https://zed.dev","url":"https://zed.dev/dl.dmg","artifacts":[{"app":["Zed.app"]},{"zap":[{"quit":"dev.zed.Zed"}]}]}]"#
+        let cat = UpdateChecker.caskCatalogue(from: Data(cask2.utf8))
+        expect(cat["id:dev.zed.zed"]?.token == "zed" && cat["zed.app"]?.download?.host == "zed.dev", "cask catalogue by bundle id")
+
+        // electron-updater feeds
+        expect(UpdateChecker.electronFeedURL(yaml: "owner: acme\nrepo: 'tool'\nprovider: github\n")?.absoluteString
+               == "https://github.com/acme/tool/releases/latest/download/latest-mac.yml", "electron github feed")
+        expect(UpdateChecker.electronFeedURL(yaml: "provider: generic\nurl: https://dl.example.com/app\nchannel: beta\n")?.absoluteString
+               == "https://dl.example.com/app/beta-mac.yml", "electron generic feed")
+        expect(UpdateChecker.electronFeedURL(yaml: "provider: s3\nbucket: x\n") == nil, "electron unsupported provider")
+        expect(UpdateChecker.electronVersion(yaml: "version: 3.4.5\nfiles:\n  - url: a.zip\n") == "3.4.5", "electron version")
+
+        // Clearway self-update
+        let relJSON = #"{"tag_name":"v0.2.0","name":"Clearway 0.2.0","body":"New stuff","html_url":"https://github.com/meet-gg/clearway/releases/tag/v0.2.0","draft":false,"prerelease":false,"assets":[{"name":"Clearway.dmg","browser_download_url":"https://x/Clearway.dmg"},{"name":"Clearway.zip","size":5000000,"browser_download_url":"https://x/Clearway.zip"}]}"#
+        let r = SelfUpdate.parseRelease(Data(relJSON.utf8))
+        expect(r?.version == "0.2.0" && r?.download.lastPathComponent == "Clearway.zip" && r?.size == 5_000_000, "release parsing")
+        expect(SelfUpdate.parseRelease(Data(relJSON.replacingOccurrences(of: #""prerelease":false"#, with: #""prerelease":true"#).utf8)) == nil, "pre-release ignored")
+        if let r {
+            expect(SelfUpdate.isNewer(r, than: "0.1.2") && !SelfUpdate.isNewer(r, than: "0.2.0") && !SelfUpdate.isNewer(r, than: nil), "release newer")
+        }
+        expect(SelfUpdate.installTarget(running: URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/ABC/d/Clearway.app")).path
+               == "/Applications/Clearway.app", "translocated install target")
+        expect(SelfUpdate.installTarget(running: URL(fileURLWithPath: "/Users/a/Applications/Clearway.app")).path
+               == "/Users/a/Applications/Clearway.app", "in-place install target")
+        let script = SelfUpdate.installScript(pid: 42, newApp: URL(fileURLWithPath: "/tmp/u/x/Clearway.app"), target: URL(fileURLWithPath: "/Applications/Clearway.app"))
+        expect(script.contains("kill -0 42") && script.contains("'/Applications/Clearway.app'") && script.contains("mv \"$OLD\" \"$TARGET\""), "install script")
+
         return f
     }
 }

@@ -12,6 +12,7 @@ struct SettingsView: View {
         TabView {
             general.tabItem { Label("General", systemImage: "gearshape") }
             safety.tabItem { Label("Safety", systemImage: "lock.shield") }
+            UpdateSettings().tabItem { Label("Updates", systemImage: "arrow.down.circle") }
             ScrollView { RecentlyRemovedList().padding(20) }
                 .tabItem { Label("Recently removed", systemImage: "clock.arrow.circlepath") }
         }

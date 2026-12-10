@@ -37,7 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        Task { @MainActor in SmartCareScheduler.shared.start() }
+        Task { @MainActor in
+            SmartCareScheduler.shared.start()
+            AppUpdater.shared.start()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -49,6 +52,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Task { @MainActor in await AppUpdater.shared.check(userInitiated: true) } }
             Button("Command Bar…") { state.showCommandBar = true }.keyboardShortcut("k", modifiers: .command)
         }
         CommandMenu("Go") {

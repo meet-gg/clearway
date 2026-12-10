@@ -4,6 +4,7 @@ import ClearwayCore
 struct RootView: View {
     @EnvironmentObject var state: AppState
     @ObservedObject var settings = AppSettings.shared
+    @ObservedObject var updater = AppUpdater.shared
 
     var body: some View {
         NavigationSplitView {
@@ -18,6 +19,9 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $state.showCommandBar) { CommandBar() }
+        .sheet(isPresented: Binding(get: { updater.showPrompt && settings.onboarded }, set: { if !$0 { updater.dismiss() } })) {
+            UpdatePrompt()
+        }
         .sheet(isPresented: Binding(get: { !settings.onboarded }, set: { if !$0 { settings.onboarded = true } })) {
             OnboardingView()
         }
@@ -58,6 +62,7 @@ struct Sidebar: View {
                 .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
             }
 
+            UpdateBanner()
             Divider()
             HStack(spacing: 10) {
                 Text(initials)

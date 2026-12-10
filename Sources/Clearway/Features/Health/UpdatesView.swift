@@ -30,14 +30,45 @@ final class UpdatesModel: ObservableObject {
         }
     }
 
+    enum Action { case appStore, brew, openApp, download, website }
+
+    /// The best way to get this update, in order of how hands-off it is.
+    static func action(for r: UpdateResult) -> Action {
+        if r.source == .appStore { return .appStore }
+        if r.brewToken != nil { return .brew }
+        if r.app.hasOwnUpdater || r.source == .sparkle || r.source == .electron { return .openApp }
+        if r.downloadURL != nil { return .download }
+        return r.homepage != nil ? .website : .openApp
+    }
+
+    static func label(for a: Action) -> String {
+        switch a {
+        case .appStore: return "Open App Store"
+        case .brew: return "Update"
+        case .openApp: return "Open to update"
+        case .download: return "Download"
+        case .website: return "Get update"
+        }
+    }
+
     func update(_ r: UpdateResult) {
-        if r.source == .appStore {
+        switch Self.action(for: r) {
+        case .appStore:
             NSWorkspace.shared.open(r.storeURL ?? URL(string: "macappstore://showUpdatesPage")!)
-        } else if r.source == .sparkle || r.downloadURL == nil {
-            // Sparkle apps install their own update once opened; they handle signing checks too.
+        case .brew:
+            // Homebrew-installed: run the upgrade in Terminal so the user sees progress and any password prompt.
+            let cmd = "brew upgrade --cask \(Shell.quote(r.brewToken ?? ""))"
+            let script = "tell application \"Terminal\"\n activate\n do script \"\(cmd)\"\nend tell"
+            var err: NSDictionary?
+            NSAppleScript(source: script)?.executeAndReturnError(&err)
+            if err != nil { NSWorkspace.shared.open(r.app.url) }
+        case .openApp:
+            // Apps with a built-in updater (Sparkle, Chrome, Electron…) install the update themselves once opened.
             NSWorkspace.shared.open(r.app.url)
-        } else if let d = r.downloadURL {
-            NSWorkspace.shared.open(d)
+        case .download:
+            NSWorkspace.shared.open(r.downloadURL!)
+        case .website:
+            NSWorkspace.shared.open(r.homepage!)
         }
     }
 }
@@ -124,7 +155,8 @@ struct UpdateCard: View {
             HStack(spacing: 8) {
                 if result.status == .available { Pill(text: "New") }
                 if result.app.isAppStore { Pill(text: "App Store", tint: .blue) }
-                if result.source == .homebrew { Pill(text: "Homebrew", tint: .secondary) }
+                if result.brewToken != nil { Pill(text: "Homebrew", tint: .secondary) }
+                else if result.source == .homebrew || result.source == .electron { Pill(text: result.source.rawValue, tint: .secondary) }
                 Spacer()
                 actions
             }
@@ -155,14 +187,22 @@ struct UpdateCard: View {
         }
     }
 
+    private var helpText: String {
+        switch UpdatesModel.action(for: result) {
+        case .appStore: return "Opens this app in the App Store."
+        case .brew: return "Runs brew upgrade --cask \(result.brewToken ?? "") in Terminal."
+        case .openApp: return "Opens the app; its built-in updater installs the new version."
+        case .download: return "Downloads the new version from the developer."
+        case .website: return "Opens the developer's website."
+        }
+    }
+
     @ViewBuilder
     private var actions: some View {
         if result.status == .available {
-            if result.app.isAppStore {
-                Button("Open App Store", action: update).buttonStyle(SoftButtonStyle())
-            } else {
-                Button("Update", action: update).buttonStyle(SoftButtonStyle())
-            }
+            Button(UpdatesModel.label(for: UpdatesModel.action(for: result)), action: update)
+                .buttonStyle(SoftButtonStyle())
+                .help(helpText)
         } else {
             Button("Open") { NSWorkspace.shared.open(result.app.url) }.buttonStyle(.borderless)
         }

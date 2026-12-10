@@ -9,6 +9,28 @@ func check(_ name: String, _ results: [String]) {
     failures += results
 }
 
+// `swift run ClearwayChecks --updates` prints a live report of what the Updates tool finds on this Mac.
+if CommandLine.arguments.contains("--updates") {
+    let sem = DispatchSemaphore(value: 0)
+    Task {
+        let apps = UpdateChecker.installedApps()
+        let r = await UpdateChecker.check(apps)
+        var bySource: [String: Int] = [:]
+        for x in r { bySource["\(x.status.rawValue) / \(x.source.rawValue.isEmpty ? "-" : x.source.rawValue)", default: 0] += 1 }
+        print("\(r.count) apps")
+        for (k, v) in bySource.sorted(by: { $0.key < $1.key }) { print("  \(k): \(v)") }
+        print("Available:")
+        for x in r where x.status == .available { print("  \(x.app.name) \(x.app.version) -> \(x.latest ?? "?") [\(x.source.rawValue)]") }
+        print("Self-updating:")
+        for x in r where x.status == .selfUpdating { print("  \(x.app.name) \(x.app.version) latest=\(x.latest ?? "-")") }
+        print("Can't check:")
+        for x in r where x.status == .unknown { print("  \(x.app.name) (\(x.app.bundleID))") }
+        sem.signal()
+    }
+    sem.wait()
+    exit(0)
+}
+
 check("Format", {
     var f: [String] = []
     if Format.bytes(0) != "Zero KB" { f.append("bytes(0) = \(Format.bytes(0))") }
