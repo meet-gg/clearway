@@ -37,6 +37,11 @@ stage() {  # stage <name> <command...>
     printf "  %s✖ failed%s — last lines of %s:\n" "$RD" "$R" "$log"
     tail -15 "$log" | sed 's/^/    /'
     echo "- ❌ $name (see $(basename "$log"))" >> "$REPORT"
+    # In GitHub Actions, surface the failure as an annotation (readable from the run page and API).
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+      local msg; msg=$(tail -25 "$log" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+      echo "::error title=QA stage failed: $name::$msg"
+    fi
     FAILED=1
   fi
 }
