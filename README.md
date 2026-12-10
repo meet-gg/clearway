@@ -34,26 +34,36 @@
    curl -fsSL https://raw.githubusercontent.com/meet-gg/clearway/main/scripts/install.sh | bash
    ```
 
-3. Wait about 20 seconds. The installer checks each step and ends with:
+3. Wait about 20 seconds. You'll see a colourful banner, five numbered steps with ✔ ticks, and a confetti finish:
 
    ```text
-   ==> Checking this Mac            OK supported
-   ==> Downloading the latest Clearway   OK version 0.1.1
-   ==> Installing to /Applications  OK
-   ==> Allowing Clearway to open    OK ready
-   ==> Opening Clearway             OK running
+   [1/5] 🔍 Checking this Mac
+         macOS 15.2 · Apple silicon · Mac14,2
+         ✔ Supported
+   [2/5] 📦 Downloading the latest Clearway
+         ✔ Clearway 0.2.0 (5.1M)
+   [3/5] 🚚 Installing to /Applications
+         ✔ /Applications/Clearway.app
+   [4/5] 🔓 Allowing Clearway to open
+         ✔ Ready (no "Not Opened" warning)
+   [5/5] 🚀 Opening Clearway
+         ✔ Running
 
-   Done! Clearway 0.1.1 is installed in /Applications and open.
+     🎉✨🧹💚🚀🌿⭐🎊🎉✨🧹💚🚀🌿⭐🎊
+       Clearway 0.2.0 is installed and open!
+     🎉✨🧹💚🚀🌿⭐🎊🎉✨🧹💚🚀🌿⭐🎊
    ```
 
-That's it: Clearway is in **Applications** and opens without any warning. Run the same line again any time to **update**.
+That's it: Clearway is in **Applications** and opens without any warning. A short setup screen asks for permissions once.
+
+**Updating:** from 0.2.0 on, Clearway updates itself: when a new version is out, it shows an *Update available* window and **Update Now** replaces the app in place. Coming from **0.1.x**? Run the line above once more; it replaces your old copy (it never installs a second one).
 
 **If a step fails**, the installer stops and prints the exact reason (wrong macOS version, no internet, crash on launch…). Copy that output into a [new issue](https://github.com/meet-gg/clearway/issues/new) and we'll fix it.
 
 <details>
 <summary>What does the script do?</summary>
 
-[`scripts/install.sh`](scripts/install.sh) checks your macOS version, downloads `Clearway.zip` from the latest GitHub release, moves **Clearway.app** into `/Applications` (or `~/Applications` if you can't write there), removes the download quarantine flag (`xattr -cr`), signs the app for your Mac (`codesign --sign -`) so macOS doesn't call it "damaged", opens it, and checks that it's running. If it crashes, it shows the crash report. No `sudo`, nothing else is changed.
+[`scripts/install.sh`](scripts/install.sh) checks your macOS version, downloads `Clearway.zip` from the latest GitHub release, replaces an existing Clearway where it is (otherwise installs to `/Applications`, or `~/Applications` if you can't write there), removes the download quarantine flag (`xattr -cr`), keeps the app's own signature (it only re-signs for your Mac if that signature is broken), opens it, and checks that it's running. If it crashes, it shows the crash report. No `sudo`, nothing else is changed.
 </details>
 
 ### 💿 Option 2: Download the DMG
@@ -78,6 +88,8 @@ That's it: Clearway is in **Applications** and opens without any warning. Run th
    ```
 
 From then on, Clearway opens normally like any other app.
+
+After that, updates arrive inside the app; you won't need the DMG again.
 
 Prefer a zip? **[Clearway.zip](https://github.com/meet-gg/clearway/releases/latest/download/Clearway.zip)** contains the same app; the same one-time step applies. All versions are on the [Releases page](https://github.com/meet-gg/clearway/releases).
 
@@ -113,6 +125,8 @@ Don't use sudo and don't change anything else on my Mac.
 | I clicked **Move to Bin** | Take it out of the Bin, or download it again, then follow the steps above. |
 | It opened from the DMG and behaves oddly | Quit it, drag it into **Applications**, eject the DMG and open it from Applications. |
 | *"You can't use this version… requires macOS 14"* | Clearway needs macOS 14 Sonoma or later. Check under **Apple menu › About This Mac**. |
+| Two Clearway apps in Launchpad or Spotlight | Keep the one in **Applications** and move the other to the Bin. Running the Terminal install again also cleans this up by updating the existing copy. |
+| macOS asks for permissions again after an update | Only happens once when coming from 0.1.x. From 0.2.0 on, releases keep the same signature, so permissions stay. Check **Settings › Permissions** in Clearway. |
 | `curl: (22) … 404` in Terminal | The release is missing files. Please [open an issue](https://github.com/meet-gg/clearway/issues). |
 | Anything else | Use the [Terminal install](#-option-1-terminal-recommended-no-warning). It fixes the common problems itself and prints the exact error if something still fails. |
 
@@ -231,6 +245,9 @@ Yes. Apps rebuild them automatically; the only cost is a slightly slower first l
 
 **I removed something by mistake.**
 Open the Trash and use **Put Back**, or go to **Settings › Recently removed**. Nothing is gone until you empty the Trash.
+
+**How do I update?**
+Clearway checks by itself and shows an *Update available* window. You can also use **Clearway › Check for Updates…**. The update replaces the app in place and keeps your settings and permissions.
 
 **Why does macOS say it can't verify the app?**
 Clearway isn't notarized by Apple yet (that needs a paid developer account). Use the [Terminal install](#-option-1-terminal-recommended-no-warning) or the one-time steps in [Download the DMG](#-option-2-download-the-dmg).
