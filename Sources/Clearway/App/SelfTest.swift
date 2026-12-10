@@ -25,6 +25,7 @@ enum SelfTest {
             let t = Date()
             let host = NSHostingView(rootView: view.environmentObject(AppState.shared)
                 .frame(width: 1100, height: 760).background(Color(nsColor: .windowBackgroundColor)))
+            host.frame = NSRect(x: 0, y: 0, width: 1100, height: 760)
             window.contentView = host
             window.orderFrontRegardless()
             // Wait until the page stops changing (loaders and shimmer animate; finished pages don't).
@@ -33,7 +34,10 @@ enum SelfTest {
             try? await Task.sleep(for: .seconds(wait))
             while Date().timeIntervalSince(t) < 25 {
                 host.layoutSubtreeIfNeeded()
-                guard let r = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { break }
+                // Right after launch the view may not have a backing store yet: try again shortly.
+                guard let r = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                    try? await Task.sleep(for: .milliseconds(500)); continue
+                }
                 host.cacheDisplay(in: host.bounds, to: r)
                 rep = r
                 let sig = signature(r)

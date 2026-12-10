@@ -188,8 +188,10 @@ public enum ToolCleanups {
         return out
     }
 
-    /// For each bundle id with several copies, keeps the best one and returns the rest with a note.
+    /// For each bundle id with several copies, keeps the best one and returns stray copies with a note.
     /// Preference: the copy in /Applications, then the highest version, then the newest.
+    /// Copies inside /Applications are never offered: side-by-side versions there (several Xcodes,
+    /// app betas) are deliberate. Only strays in Downloads, Desktop or ~/Applications are.
     static func extraCopies(_ copies: [AppCopy]) -> [(AppCopy, String)] {
         Dictionary(grouping: copies, by: \.bundleID).values.flatMap { group -> [(AppCopy, String)] in
             guard group.count > 1 else { return [] }
@@ -201,7 +203,7 @@ public enum ToolCleanups {
                 return a.modified < b.modified
             }!
             let place = keep.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-            return group.filter { $0.url != keep.url }.map { ($0, "Version \($0.version). Keeping \(keep.version) in \(place)") }
+            return group.filter { $0.url != keep.url && !$0.url.path.hasPrefix("/Applications/") }.map { ($0, "Version \($0.version). Keeping \(keep.version) in \(place)") }
         }
     }
 

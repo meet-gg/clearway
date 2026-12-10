@@ -66,6 +66,11 @@ public enum StorageChecks {
             ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Users/x/Desktop/Baz 1.app"), bundleID: "a.baz", version: "1.0", modified: now),
             ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Users/x/Downloads/Baz.app"), bundleID: "a.baz", version: "1.5", modified: now),
         ]
+        let xcodes = [
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Applications/Xcode_16.1.app"), bundleID: "com.apple.dt.Xcode", version: "16.1", modified: now),
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Applications/Xcode_16.2.app"), bundleID: "com.apple.dt.Xcode", version: "16.2", modified: now),
+        ]
+        expect(ToolCleanups.extraCopies(xcodes).isEmpty, "side-by-side versions in /Applications are never offered")
         let extra = ToolCleanups.extraCopies(copies).map(\.0.url.path).sorted()
         expect(extra == ["/Users/x/Desktop/Baz 1.app", "/Users/x/Downloads/Foo.app"], "duplicate apps keep the /Applications copy, else the newest version")
         expect(CleanupRules.all.contains { $0.id == CleanupRules.dockerPruneID && $0.safety == .review }, "docker prune needs review")
