@@ -180,6 +180,8 @@ public enum SelfUpdate {
         #!/bin/bash
         NEW=\(q(newApp.path)); TARGET=\(q(target.path)); OLD="$TARGET.clearway-old"
         for _ in $(seq 1 100); do kill -0 \(pid) 2>/dev/null || break; sleep 0.1; done
+        # Never swap under a running app: if it didn't quit, end it (it asked to be updated).
+        if kill -0 \(pid) 2>/dev/null; then kill \(pid) 2>/dev/null; sleep 1; kill -9 \(pid) 2>/dev/null; sleep 0.3; fi
         rm -rf "$OLD"
         if [ -e "$TARGET" ]; then mv "$TARGET" "$OLD" || { open "$TARGET"; exit 1; }; fi
         if ! mv "$NEW" "$TARGET"; then
@@ -191,6 +193,15 @@ public enum SelfUpdate {
         open "$TARGET"
         rm -rf "$(dirname "$(dirname "$NEW")")"
         """
+    }
+
+    /// Release notes as shown in the update window: no "#" heading lines, "- " bullets as "•".
+    public static func notesForDisplay(_ notes: String) -> String {
+        notes.components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+            .map { $0.hasPrefix("- ") ? "• " + $0.dropFirst(2) : $0 }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Starts the installer script in the background. The caller must quit the app right after.

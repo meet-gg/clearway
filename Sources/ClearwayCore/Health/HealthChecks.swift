@@ -133,6 +133,8 @@ public enum HealthChecks {
                == "/Users/a/Applications/Clearway.app", "in-place install target")
         let script = SelfUpdate.installScript(pid: 42, newApp: URL(fileURLWithPath: "/tmp/u/x/Clearway.app"), target: URL(fileURLWithPath: "/Applications/Clearway.app"))
         expect(script.contains("kill -0 42") && script.contains("'/Applications/Clearway.app'") && script.contains("mv \"$OLD\" \"$TARGET\""), "install script")
+        expect(script.contains("kill 42"), "installer ends an app that didn't quit before swapping")
+        expect(SelfUpdate.notesForDisplay("## Clearway 1.0\n\nIntro\n- **A:** one") == "Intro\n• **A:** one", "update notes drop headings, show bullets")
 
         return f
     }

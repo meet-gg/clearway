@@ -101,7 +101,11 @@ final class AppUpdater: ObservableObject {
                 let app = try await Task.detached { try SelfUpdate.prepare(zip: zip, expectedNewerThan: current) }.value
                 try SelfUpdate.launchInstaller(newApp: app, target: target)
                 try? await Task.sleep(for: .milliseconds(300))
+                // The installer waits for this process to end. AppKit can refuse terminate() while a
+                // sheet is open, so close windows first and exit for sure if it's still running.
+                NSApp.windows.forEach { $0.close() }
                 NSApp.terminate(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
             } catch {
                 phase = .failed(error.localizedDescription)
             }
@@ -199,7 +203,10 @@ struct UpdatePrompt: View {
     }
 
     private func markdown(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+        // Inline markdown only; the title is already shown above, so drop heading lines and
+        // turn "- " bullets into real bullets.
+        let cleaned = SelfUpdate.notesForDisplay(s)
+        return (try? AttributedString(markdown: cleaned, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(cleaned)
     }
 
     @ViewBuilder

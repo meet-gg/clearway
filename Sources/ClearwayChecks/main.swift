@@ -31,13 +31,16 @@ if let i = CommandLine.arguments.firstIndex(of: "--e2e-update"), i + 2 < Command
     // 2. The real update path.
     let newApp: URL
     do { newApp = try SelfUpdate.prepare(zip: zip, expectedNewerThan: "0.0.1") } catch { fail("prepare: \(error)") }
-    let waiter = Process(); waiter.executableURL = URL(fileURLWithPath: "/bin/sleep"); waiter.arguments = ["1"]
+    // Stands in for an app that doesn't quit (seen for real: a sheet blocked terminate()).
+    // The installer must end it before swapping.
+    let waiter = Process(); waiter.executableURL = URL(fileURLWithPath: "/bin/sleep"); waiter.arguments = ["120"]
     try? waiter.run()
     // Same script the app runs, minus relaunching the app.
     let script = SelfUpdate.installScript(pid: waiter.processIdentifier, newApp: newApp, target: target)
         .replacingOccurrences(of: "open \"$TARGET\"", with: "true")
     let r = Shell.run("/bin/bash", ["-c", script], timeout: 60)
     guard r.ok else { fail("installer exit \(r.status): \(r.error)") }
+    guard !waiter.isRunning else { fail("the old app process was left running") }
     // 3. Checks.
     let version = Shell.run("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleShortVersionString", plist]).output.trimmingCharacters(in: .whitespacesAndNewlines)
     guard version != "0.0.1", !version.isEmpty else { fail("version still \(version)") }
