@@ -55,13 +55,14 @@ build() {
 checks() { .build/debug/ClearwayChecks; }
 
 safety() {
-  local out; out=$(.build/debug/ClearwayChecks --cleanup) || return 1
+  local out; out=$(.build/debug/ClearwayChecks --cleanup --timing) || return 1
   echo "$out"
   # Never offered, whatever the scan finds (settings, chats in use, sign-ins, keychains).
   if echo "$out" | grep -E "items" | grep -iE "Keychains|Preferences/|Cookies|Messages/chat.db|\.ssh"; then
     echo "Protected data offered"; return 1
   fi
   local secs; secs=$(echo "$out" | sed -n 's/scan took \([0-9.]*\)s/\1/p')
+  echo "slowest groups:"; echo "$out" | grep -E "^ +[0-9.]+s " | sort -rn | head -8
   echo "scan: ${secs}s (budget 20s)"
   awk "BEGIN { exit !($secs < 20) }"
 }
