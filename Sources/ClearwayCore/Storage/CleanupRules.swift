@@ -18,10 +18,12 @@ public struct CleanupRule: Sendable, Identifiable, Hashable {
     public let symbol: String
     public let safety: Safety
     public let sources: [CleanupSource]
+    /// Needs a second confirmation before removal (see `CleanGroup.critical`).
+    public let critical: Bool
 
-    public init(id: String, title: String, detail: String, symbol: String, safety: Safety, sources: [CleanupSource]) {
+    public init(id: String, title: String, detail: String, symbol: String, safety: Safety, sources: [CleanupSource], critical: Bool = false) {
         self.id = id; self.title = title; self.detail = detail
-        self.symbol = symbol; self.safety = safety; self.sources = sources
+        self.symbol = symbol; self.safety = safety; self.sources = sources; self.critical = critical
     }
 }
 
@@ -56,6 +58,7 @@ public enum CleanupRules {
     public static let vmDisksID = "vm-disks"
     public static let androidID = "android"
     public static let installersID = "macos-installers"
+    public static let aiVMsID = "ai-vms"
 
     // MARK: The rule table
 
@@ -87,29 +90,32 @@ public enum CleanupRules {
                     symbol: "archivebox", safety: .review,
                     sources: [.children("~/Library/Developer/Xcode/Archives"), .children("~/Library/Developer/Xcode/iOS DeviceSupport")]),
         CleanupRule(id: aiCachesID, title: "AI coding tool caches",
-                    detail: "Web caches, GPU shader caches and logs from Cursor, VS Code, Windsurf, Claude, Codex and Copilot. Rebuilt on next launch.",
+                    detail: "Web caches, GPU shader caches and logs from Cursor, VS Code, Windsurf, Antigravity, Kiro, Claude, Codex and Copilot. Rebuilt on next launch. Settings, chats, extensions and sign-ins are never touched.",
                     symbol: "sparkles", safety: .safe, sources: [.custom]),
         CleanupRule(id: claudeBuildsID, title: "Old Claude Code builds",
-                    detail: "Previous versions kept after auto-updates. The version you run and the newest one are always kept.",
+                    detail: "Previous versions kept after auto-updates, including copies bundled with the Claude app. The version you run and the newest one are always kept.",
                     symbol: "terminal", safety: .safe, sources: [.custom]),
-        CleanupRule(id: obsoleteExtensionsID, title: "Obsolete editor extensions",
-                    detail: "Extension folders your editor has already marked as replaced or uninstalled but never removed.",
+        CleanupRule(id: obsoleteExtensionsID, title: "Obsolete extensions and plugins",
+                    detail: "Editor extensions already marked as replaced, and Claude Code plugin versions no project uses any more. Versions still in use are never offered.",
                     symbol: "puzzlepiece.extension", safety: .safe, sources: [.custom]),
         CleanupRule(id: aiSessionsID, title: "Old AI chat sessions",
-                    detail: "Conversation transcripts from Claude Code, Codex and Copilot that haven't changed in a long time. Removing them ends the ability to resume those chats.",
-                    symbol: "bubble.left.and.text.bubble.right", safety: .review, sources: [.custom]),
+                    detail: "Conversation history from Claude Code, Codex, Copilot and Antigravity that hasn't changed in a long time. Removing it means you can't resume or reread those chats.",
+                    symbol: "bubble.left.and.text.bubble.right", safety: .review, sources: [.custom], critical: true),
         CleanupRule(id: worktreesID, title: "Agent worktrees",
                     detail: "Extra checkouts coding agents created for parallel work. Check for uncommitted changes before removing.",
-                    symbol: "arrow.triangle.branch", safety: .review, sources: [.custom]),
+                    symbol: "arrow.triangle.branch", safety: .review, sources: [.custom], critical: true),
+        CleanupRule(id: aiVMsID, title: "AI app virtual machines",
+                    detail: "The Linux virtual machine Claude uses for agent mode. Removing it frees space, but Claude downloads it again (about 10 GB) and anything saved inside it is lost.",
+                    symbol: "server.rack", safety: .review, sources: [.custom], critical: true),
         CleanupRule(id: localModelsID, title: "Local AI models",
                     detail: "Model weights downloaded for Ollama, LM Studio and Hugging Face. Large, but you will have to download them again to use them.",
-                    symbol: "cpu", safety: .review, sources: [.custom]),
+                    symbol: "cpu", safety: .review, sources: [.custom], critical: true),
         CleanupRule(id: projectDepsID, title: "Old project dependencies",
                     detail: "node_modules and Python virtual environments in projects you haven't touched for 3 months. Reinstall with npm install or pip install when you return.",
                     symbol: "folder.badge.gearshape", safety: .review, sources: [.custom]),
         CleanupRule(id: vmDisksID, title: "Docker and virtual machine disks",
                     detail: "Disk images for Docker, OrbStack, Colima and UTM. Removing one deletes every container, image and volume inside it; prefer 'docker system prune' to trim Docker.",
-                    symbol: "shippingbox.circle", safety: .review, sources: [.custom]),
+                    symbol: "shippingbox.circle", safety: .review, sources: [.custom], critical: true),
         CleanupRule(id: androidID, title: "Android emulators and system images",
                     detail: "Emulators (AVDs) and the system images they boot from. Recreate them in Android Studio's Device Manager if needed.",
                     symbol: "smartphone", safety: .review, sources: [.custom]),
@@ -118,7 +124,7 @@ public enum CleanupRules {
                     symbol: "externaldrive.badge.plus", safety: .review, sources: [.custom]),
         CleanupRule(id: iosBackupsID, title: "iPhone and iPad backups",
                     detail: "Local device backups made by Finder. Keep any you might need to restore a device.",
-                    symbol: "iphone", safety: .review, sources: [.custom]),
+                    symbol: "iphone", safety: .review, sources: [.custom], critical: true),
         CleanupRule(id: iosUpdatesID, title: "Old iOS update files",
                     detail: "Firmware Finder downloaded to update an iPhone or iPad. The update is already installed.",
                     symbol: "arrow.down.circle", safety: .safe, sources: [.custom]),
@@ -246,17 +252,69 @@ public enum CleanupRules {
         AIEditor(name: "VS Code", bundleID: "com.microsoft.VSCode", supportFolder: "Code"),
         AIEditor(name: "Windsurf", bundleID: "com.exafunction.windsurf", supportFolder: "Windsurf"),
         AIEditor(name: "Claude", bundleID: "com.anthropic.claudefordesktop", supportFolder: "Claude"),
+        AIEditor(name: "Antigravity", bundleID: "com.google.antigravity", supportFolder: "Antigravity"),
+        AIEditor(name: "Antigravity IDE", bundleID: "com.google.antigravity-ide", supportFolder: "Antigravity IDE"),
+        AIEditor(name: "Kiro", bundleID: "dev.kiro.desktop", supportFolder: "Kiro"),
+        AIEditor(name: "Trae", bundleID: "com.trae.app", supportFolder: "Trae"),
+    ]
+
+    /// Cache sub-folders inside an Electron web partition (Partitions/<name>/…). Storage, cookies and
+    /// IndexedDB stay, so sign-ins and app data are kept.
+    public static let partitionCacheSubfolders = ["Cache", "Code Cache", "GPUCache", "DawnWebGPUCache", "DawnGraphiteCache",
+                                                  "GraphiteDawnCache", "Service Worker/CacheStorage", "Service Worker/ScriptCache"]
+
+    /// Browser profiles agents drive (caches only), tied to the app that uses them.
+    public static let agentBrowserProfiles: [(app: String, bundleID: String, profile: String)] = [
+        ("Antigravity", "com.google.antigravity", "~/.gemini/antigravity-browser-profile/Default"),
+    ]
+
+    /// Folders in an AI tool's data that must never be offered, whatever they're called
+    /// (settings, chats, memory, extensions, sign-ins, web storage).
+    public static let aiNeverTouch: [String] = [
+        "User", "workspaceStorage", "globalStorage", "WebStorage", "Local Storage", "IndexedDB", "Cookies",
+        "brain", "plugin_bin", "bin", "config", "skills", "settings.json", "claude_desktop_config.json",
     ]
 
     /// Sub-folders of an Electron editor's support folder that are pure caches or logs.
-    public static let editorCacheSubfolders = ["Cache", "Code Cache", "GPUCache", "DawnWebGPUCache", "CachedData", "CachedExtensionVSIXs", "logs"]
+    public static let editorCacheSubfolders = ["Cache", "Code Cache", "GPUCache", "DawnWebGPUCache", "DawnGraphiteCache", "GraphiteDawnCache",
+                                               "GPUPersistentCache", "CachedData", "CachedExtensionVSIXs", "logs"]
 
     public static func editorCachePaths(_ editor: AIEditor) -> [String] {
         editorCacheSubfolders.map { "~/Library/Application Support/\(editor.supportFolder)/\($0)" }
     }
 
     /// Caches and logs written by command-line agents.
-    public static let cliCachePaths = ["~/.claude/cache", "~/.claude/debug", "~/.codex/cache", "~/.codex/log", "~/.copilot/logs"]
+    public static let cliCachePaths = ["~/.claude/cache", "~/.claude/debug", "~/.codex/cache", "~/.codex/log", "~/.copilot/logs",
+                                       "~/.gemini/antigravity/cache", "~/.gemini/logs"]
+    /// Safety net: true if any of the last few path components is a protected AI-tool folder.
+    public static func touchesProtectedAIData(_ url: URL) -> Bool {
+        let tail = url.standardizedFileURL.pathComponents.suffix(4)
+        return tail.contains { aiNeverTouch.contains($0) }
+    }
+
+    /// Codex's scratch folder: only offered while Codex (app or CLI) isn't running.
+    public static let codexTempPath = "~/.codex/.tmp"
+
+    /// Version folders to remove: everything except the newest (by version order) and any in `keep`.
+    public static func oldVersionFolders(_ names: [String], keep: Set<String> = []) -> [String] {
+        let versions = names.filter { Versions.isComparable($0) }
+        guard versions.count > 1 else { return [] }
+        let newest = versions.max { Versions.compare($0, $1) == .orderedAscending }
+        return versions.filter { $0 != newest && !keep.contains($0) }
+    }
+
+    /// Install paths Claude Code plugins currently use (from installed_plugins.json, all scopes and projects).
+    public static func pluginPathsInUse(json: Data) -> Set<String> {
+        guard let j = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let plugins = j["plugins"] as? [String: Any] else { return [] }
+        var paths = Set<String>()
+        for (_, v) in plugins {
+            for entry in (v as? [[String: Any]]) ?? [] {
+                if let p = entry["installPath"] as? String { paths.insert(URL(fileURLWithPath: p).standardizedFileURL.path) }
+            }
+        }
+        return paths
+    }
 
     public static let extensionFolders = ["~/.vscode/extensions", "~/.cursor/extensions", "~/.windsurf/extensions"]
 

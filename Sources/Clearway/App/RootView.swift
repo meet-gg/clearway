@@ -54,6 +54,7 @@ struct Sidebar: View {
             // Custom sidebar (instead of List) so selection uses our neutral highlight, not the system accent.
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    BrandHeader()
                     ForEach(ToolSection.allCases, id: \.self) { section in
                         if section != .home {
                             Text(section.rawValue)
@@ -138,5 +139,27 @@ struct ToastHost: View {
                 if state.toast?.id == t.id { state.toast = nil }
             }
         }
+    }
+}
+
+
+/// Logo and name at the top of the sidebar.
+struct BrandHeader: View {
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().interpolation(.high)
+                .frame(width: 34, height: 34)
+                .shadow(color: Theme.accent.opacity(0.25), radius: 6, y: 2)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Clearway").font(Theme.display(22, weight: .medium))
+                Text("Mac cleaner · v\(SelfUpdate.currentVersion ?? "dev")")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10).padding(.bottom, 10)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Clearway")
     }
 }

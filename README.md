@@ -118,7 +118,17 @@ Don't use sudo and don't change anything else on my Mac.
 
 ### After installing
 
-- **Welcome screen:** a short intro, and an optional button to grant **Full Disk Access**. That lets Clearway measure Safari data, iPhone backups, Mail downloads and the Trash. Everything else works without it.
+- **Setup screen (first launch):** Clearway asks for each permission **once**, step by step. Each block turns green when it's done:
+
+  | Permission | Why | |
+  |---|---|---|
+  | Full Disk Access | One grant instead of a macOS pop-up for every folder and app | Recommended |
+  | Notifications | Update ready, low disk space, Smart Care results | Optional |
+  | Finder control | Move protected items to the Trash so Put Back works | Optional |
+  | Open at login | Keep the menu bar monitor running | Optional |
+
+  Without Full Disk Access, Clearway never opens other apps' data and automatic scans skip Desktop and Documents, so you don't get surprise prompts. Change any of these later in **Settings › Permissions**.
+- **Updates:** Clearway checks for new versions by itself. When one is out, an *Update available* window shows what's new. **Update Now** replaces the app where it is and reopens it, keeping your settings and permissions. You can also use **Clearway › Check for Updates…** or **Settings › Updates**.
 - **Menu bar:** press **⌥⌘S** from anywhere to open the menu bar panel.
 - **Command bar:** press **⌘K** inside the app to jump to any tool.
 - **Uninstall:** quit Clearway and drag it from Applications to the Bin. Optionally also delete `~/Library/Application Support/Clearway`.
@@ -132,7 +142,7 @@ Don't use sudo and don't change anything else on my Mac.
 | 🏠 | **Overview** | Disk at a glance, where your space goes, shortcuts to every tool |
 | ✨ | **Smart Care** | One pass over everything, one short plan. Optional weekly/monthly reminders |
 | 📈 | **My Activity** | Space freed, free-space trend, recently removed items |
-| 🗑️ | **Clean Up** | App caches, logs, package-manager caches (npm, Gradle, Cargo, Bun, pip, Homebrew), Xcode data, and **AI coding tool leftovers** (Cursor, VS Code, Windsurf, Claude, Codex, Copilot: caches, old builds, stale chat sessions, agent worktrees, local models) |
+| 🗑️ | **Clean Up** | App caches, logs, package-manager caches (npm, Yarn, pnpm, Gradle, Cargo, Bun, pip, uv, Poetry, CocoaPods, conda, Homebrew), Xcode data, chat and meeting app caches (Slack, Discord, Teams, Zoom, WhatsApp, Spotify), Adobe, Mail and Steam caches, old `node_modules` and Python venvs, Docker and VM disks, Android emulators, leftover macOS installers, and **AI coding tool leftovers** (Cursor, VS Code, Windsurf, Antigravity, Kiro, Claude, Codex, Copilot: caches, old builds, unused plugin versions, stale chats, agent worktrees, local models, Claude's VM) |
 | 🗂️ | **System Data** | What's really inside the grey "System Data" bar: Library folders, snapshots, purgeable space, swap |
 | 🟩 | **Storage Map** | Treemap of your home folder, with "grew since last scan" and "unused for a year" |
 | 📦 | **Uninstaller** | Remove apps **with** their leftover files, and find leftovers from apps you already deleted |
@@ -160,6 +170,7 @@ Don't use sudo and don't change anything else on my Mac.
 ## 🔐 Safety & privacy
 
 - **Scanning changes nothing.** You review every item first; only items marked *Safe* are pre-ticked.
+- **Needed files are never offered.** For AI tools that means settings, chats you still use, memory, extensions, sign-ins and the plugin versions your projects use. **Important data** (chat history, agent worktrees, local models, VMs, device backups, Docker disks) is labelled and needs a **second confirmation**.
 - **Everything goes to the Trash.** An undo banner appears after each action, and **Settings › Recently removed** keeps a 30-day history with **Put Back**. (Shredder is the one exception, and it warns you.)
 - **Protected locations are refused:** `/System`, Apple's apps, your top-level home folders, and anything you add under **Settings › Safety › Excluded folders** or mark **Never touch this**.
 - **Stays on your Mac.** No account, no analytics. The Updates tool only sends app identifiers to the App Store, Homebrew's catalogue and each app's own update feed.
@@ -204,10 +215,12 @@ scripts/
 
 ### Releasing
 
-Bump the version in `scripts/bundle.sh`, then either:
+Bump the version in `scripts/bundle.sh` and add release notes in `docs/releases/vX.Y.Z.md`, then either:
 
 - **Build locally:** run `scripts/make-dmg.sh`, create a release on GitHub and attach `build/Clearway.dmg` and `build/Clearway.zip` (keep these exact names; the download links and installer use them), or
-- **Let CI do it:** `git tag v0.2.0 && git push origin v0.2.0`, and GitHub Actions builds and publishes the release.
+- **Let CI do it:** `git tag v0.2.0 && git push origin v0.2.0`, and GitHub Actions builds, signs and publishes the release. The installed apps then offer the update by themselves.
+
+Signing: releases use one stable self-signed identity (repository secrets `CLEARWAY_P12` and `CLEARWAY_P12_PASSWORD`), so macOS keeps Clearway's permissions across updates. Without the secrets, CI falls back to ad-hoc signing.
 
 ---
 

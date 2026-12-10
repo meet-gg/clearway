@@ -50,6 +50,9 @@ public struct CleanGroup: Identifiable, Hashable, Sendable {
     public var files: [FoundFile]
     /// Shown instead of size-based actions, e.g. "Skipped while Cursor is open".
     public var note: String?
+    /// Important data that can't simply be rebuilt (chat history, VMs, models, backups):
+    /// removing it needs a second, explicit confirmation.
+    public var critical: Bool = false
 
     public init(id: String, title: String, detail: String, symbol: String, safety: Safety, files: [FoundFile], note: String? = nil) {
         self.id = id

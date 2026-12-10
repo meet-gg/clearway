@@ -27,6 +27,11 @@ public struct DiskInfo: Sendable {
 }
 
 public enum Apps {
+    /// True if Launch Services knows an app with this bundle id.
+    public static func isInstalled(_ bundleID: String) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
     /// True if an app with this bundle id is running.
     public static func isRunning(_ bundleID: String) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty

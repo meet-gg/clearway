@@ -17,8 +17,9 @@ public enum CleanupScanner {
             for (i, rule) in CleanupRules.all.enumerated() {
                 group.addTask {
                     let (files, note, notes) = await resolve(rule, sessionAgeDays: sessionAgeDays, now: now)
-                    let g = CleanGroup(id: rule.id, title: rule.title, detail: rule.detail, symbol: rule.symbol,
+                    var g = CleanGroup(id: rule.id, title: rule.title, detail: rule.detail, symbol: rule.symbol,
                                        safety: rule.safety, files: files, note: note)
+                    g.critical = rule.critical
                     return (i, g, notes)
                 }
             }
@@ -44,8 +45,8 @@ public enum CleanupScanner {
             return (await FileSizer.found(urls), nil, [:])
         case CleanupRules.trashID:
             let dir = FileSizer.url("~/.Trash")
-            guard (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) != nil else {
-                return ([], FileSizer.exists(dir) ? "Clearway needs Full Disk Access to look inside the Trash." : nil, [:])
+            guard Access.mayRead(dir), (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) != nil else {
+                return ([], "Clearway needs Full Disk Access to look inside the Trash.", [:])
             }
             return (await FileSizer.found(children(of: dir)), nil, [:])
         case CleanupRules.aiCachesID: return await aiCaches()
@@ -56,6 +57,11 @@ public enum CleanupScanner {
         case CleanupRules.localModelsID: return await localModels()
         case CleanupRules.iosBackupsID: return await iosBackups()
         case CleanupRules.chatCachesID: return await chatCaches()
+        case CleanupRules.aiVMsID:
+            let vm = FileSizer.url("~/Library/Application Support/Claude/vm_bundles/claudevm.bundle")
+            guard FileSizer.exists(vm) else { return ([], nil, [:]) }
+            if Apps.isRunning("com.anthropic.claudefordesktop") { return ([], "Hidden while Claude is open. Quit Claude to include its virtual machine.", [:]) }
+            return (await FileSizer.found([vm]), nil, [vm: "Claude agent mode"])
         case CleanupRules.projectDepsID: return await projectDependencies(now: now)
         case CleanupRules.vmDisksID: return await vmDisks()
         case CleanupRules.androidID:
@@ -100,12 +106,26 @@ public enum CleanupScanner {
         for editor in CleanupRules.aiEditors {
             let paths = CleanupRules.editorCachePaths(editor).map { FileSizer.url($0) }
             let present = paths.contains { FileSizer.exists($0) }
-            if present, Apps.isRunning(editor.bundleID) {
+            let partitions = children(of: FileSizer.url("~/Library/Application Support/\(editor.supportFolder)/Partitions"))
+                .flatMap { p in CleanupRules.partitionCacheSubfolders.map { p.appendingPathComponent($0) } }
+                .filter { FileSizer.exists($0) }
+            if (present || !partitions.isEmpty), Apps.isRunning(editor.bundleID) {
                 skipped.append(editor.name)
             } else {
-                urls += paths
+                urls += paths + partitions
             }
         }
+        for b in CleanupRules.agentBrowserProfiles {
+            let caches = CleanupRules.partitionCacheSubfolders.map { FileSizer.url(b.profile).appendingPathComponent($0) }.filter { FileSizer.exists($0) }
+            guard !caches.isEmpty else { continue }
+            if Apps.isRunning(b.bundleID) { if !skipped.contains(b.app) { skipped.append(b.app) } } else { urls += caches }
+        }
+        let codexTmp = FileSizer.url(CleanupRules.codexTempPath)
+        if FileSizer.exists(codexTmp) {
+            let codexRunning = Apps.isRunning("com.openai.codex") || Shell.run("/usr/bin/pgrep", ["-x", "codex"], timeout: 3).status == 0
+            if codexRunning { skipped.append("Codex") } else { urls.append(codexTmp) }
+        }
+        urls.removeAll(where: CleanupRules.touchesProtectedAIData)
         let note = skipped.isEmpty ? nil : "Skipped while \(listJoin(skipped)) \(skipped.count == 1 ? "is" : "are") open. Quit to include \(skipped.count == 1 ? "it" : "them")."
         return (await FileSizer.found(urls), note, [:])
     }
@@ -169,14 +189,21 @@ public enum CleanupScanner {
         var urls: [URL] = []
         var notes: [URL: String] = [:]
         var running: [String] = []
+        var needsAccess: [String] = []
         for vm in CleanupRules.vmDisks {
             let u = FileSizer.url(vm.path)
+            if !Access.mayRead(u) {
+                // Only the app's own folder is checked (allowed); its contents need Full Disk Access.
+                if vm.bundleIDs.contains(where: { Apps.isInstalled($0) }) { needsAccess.append(vm.name) }
+                continue
+            }
             guard FileSizer.exists(u) else { continue }
             if vm.bundleIDs.contains(where: Apps.isRunning) { running.append(vm.name); continue }
             urls.append(u)
             notes[u] = vm.name
         }
-        let note = running.isEmpty ? nil : "\(listJoin(running)) \(running.count == 1 ? "is" : "are") running, so \(running.count == 1 ? "its disk is" : "their disks are") hidden. To trim Docker safely, run 'docker system prune' in Terminal."
+        var note = running.isEmpty ? nil : "\(listJoin(running)) \(running.count == 1 ? "is" : "are") running, so \(running.count == 1 ? "its disk is" : "their disks are") hidden. To trim Docker safely, run 'docker system prune' in Terminal."
+        if note == nil, !needsAccess.isEmpty { note = "Clearway needs Full Disk Access to measure \(listJoin(needsAccess))." }
         // Sizes come from allocated blocks, so sparse disks like Docker.raw show their real size, not the 1 TB Finder shows.
         return (await FileSizer.found(urls), note, notes)
     }
@@ -206,8 +233,13 @@ public enum CleanupScanner {
         }
         // If we can't tell which version runs, keep everything rather than guess.
         guard active != nil || names.count <= 1 else { return [] }
-        let remove = CleanupRules.claudeBuildsToRemove(versions: names, active: active)
-        return await FileSizer.found(remove.map { dir.appendingPathComponent($0) })
+        var urls = CleanupRules.claudeBuildsToRemove(versions: names, active: active).map { dir.appendingPathComponent($0) }
+        // Copies of Claude Code bundled with the Claude app: keep the newest of each.
+        for sub in ["claude-code", "claude-code-vm"] {
+            let d = FileSizer.url("~/Library/Application Support/Claude/\(sub)")
+            urls += CleanupRules.oldVersionFolders(children(of: d).map(\.lastPathComponent)).map { d.appendingPathComponent($0) }
+        }
+        return await FileSizer.found(urls)
     }
 
     // MARK: Obsolete extensions
@@ -218,6 +250,19 @@ public enum CleanupScanner {
             let dir = FileSizer.url(folder)
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(".obsolete")) else { continue }
             urls += CleanupRules.obsoleteExtensionNames(json: data).map { dir.appendingPathComponent($0) }
+        }
+        // Claude Code plugin versions that no scope or project references any more.
+        if let manifest = try? Data(contentsOf: FileSizer.url("~/.claude/plugins/installed_plugins.json")) {
+            let inUse = CleanupRules.pluginPathsInUse(json: manifest)
+            if !inUse.isEmpty {
+                for market in children(of: FileSizer.url("~/.claude/plugins/cache")) {
+                    for plugin in children(of: market) {
+                        let versions = children(of: plugin).filter { Versions.isComparable($0.lastPathComponent) }
+                        guard versions.count > 1 else { continue }
+                        urls += versions.filter { !inUse.contains($0.standardizedFileURL.path) }
+                    }
+                }
+            }
         }
         return await FileSizer.found(urls)
     }
@@ -232,6 +277,7 @@ public enum CleanupScanner {
         candidates += allFiles(under: FileSizer.url("~/.codex/sessions"))
         candidates += children(of: FileSizer.url("~/.codex/archived_sessions"))
         candidates += children(of: FileSizer.url("~/.copilot/session-state"))
+        candidates += children(of: FileSizer.url("~/.gemini/antigravity/conversations")).filter { $0.pathExtension == "db" || $0.pathExtension == "pb" }
         let stale = candidates.filter { CleanupRules.isStaleSession(modified: modified($0), days: days, now: now) }
         return await FileSizer.found(stale)
     }

@@ -47,6 +47,8 @@ final class CleanUpModel: ObservableObject {
     var foundBytes: Int64 { groups.reduce(0) { $0 + $1.size } }
     var selectedCount: Int { selectedGroups.reduce(0) { $0 + chosenFiles($1).count } }
     var emptiesTrash: Bool { selectedGroups.contains { $0.id == CleanupRules.trashID } }
+    /// Selected groups holding important data (chats, VMs, models, backups): need a second confirmation.
+    var criticalSelection: [CleanGroup] { selectedGroups.filter { $0.critical && selectedSize($0) > 0 } }
 
     func toggle(_ g: CleanGroup) {
         guard !g.isEmpty else { return }
@@ -121,6 +123,7 @@ struct CleanUpView: View {
     @ObservedObject private var model = CleanUpModel.shared
     @State private var openGroup: CleanGroup?
     @State private var confirming = false
+    @State private var confirmingCritical = false
 
     var body: some View {
         ToolPage(title: "Clean Up", subtitle: "Caches, logs and leftovers, each explained before removal.",
@@ -146,11 +149,18 @@ struct CleanUpView: View {
         }
         .alert("Free up \(Format.bytes(model.selectedBytes))?", isPresented: $confirming) {
             Button("Cancel", role: .cancel) {}
-            Button(model.emptiesTrash ? "Clean and empty Trash" : "Move to Trash", role: .destructive) {
-                Task { await model.clean() }
+            Button(model.criticalSelection.isEmpty ? (model.emptiesTrash ? "Clean and empty Trash" : "Move to Trash") : "Continue…",
+                   role: .destructive) {
+                if model.criticalSelection.isEmpty { Task { await model.clean() } } else { confirmingCritical = true }
             }
         } message: {
             Text(model.confirmText)
+        }
+        .sheet(isPresented: $confirmingCritical) {
+            CriticalConfirmSheet(groups: model.criticalSelection, size: { model.selectedSize($0) }) { ok in
+                confirmingCritical = false
+                if ok { Task { await model.clean() } }
+            }
         }
     }
 
@@ -287,5 +297,55 @@ private struct CleanGroupSheet: View {
             Button("Reveal in Finder") { Apps.reveal(f.url) }
             Button("Never touch this") { model.neverTouch(f) }
         }
+    }
+}
+
+
+/// Second confirmation for important data. Lists exactly what can't simply be rebuilt.
+struct CriticalConfirmSheet: View {
+    let groups: [CleanGroup]
+    let size: (CleanGroup) -> Int64
+    let done: (Bool) -> Void
+    @State private var understood = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                Image(systemName: "exclamationmark.shield.fill").font(.system(size: 30)).foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("This includes important data").font(Theme.display(24))
+                    Text("Unlike caches, these aren't rebuilt automatically. Please confirm once more.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(groups) { g in
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: g.symbol).frame(width: 22).foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(g.title).font(.headline)
+                            Text(g.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Text(Format.bytes(size(g))).font(.callout.monospacedDigit().weight(.medium))
+                    }
+                    .padding(14)
+                    if g.id != groups.last?.id { Divider() }
+                }
+            }
+            .background(Color.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.orange.opacity(0.25)))
+            Toggle("I understand these will need to be downloaded or recreated, and some can't be recovered once the Trash is emptied.", isOn: $understood)
+                .toggleStyle(.checkbox).font(.callout)
+            HStack {
+                Text("Everything still goes to the Trash first.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { done(false) }.keyboardShortcut(.cancelAction)
+                Button("Yes, move to Trash") { done(true) }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(!understood)
+            }
+        }
+        .padding(26)
+        .frame(width: 560)
     }
 }

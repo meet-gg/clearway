@@ -15,6 +15,19 @@ public enum StorageChecks {
     static func accessChecks() -> [String] {
         var f: [String] = []
         func expect(_ ok: Bool, _ name: String) { if !ok { f.append(name) } }
+        // AI tools: never offer what's needed
+        expect(CleanupRules.oldVersionFolders(["2.1.334"]).isEmpty, "single version kept")
+        expect(CleanupRules.oldVersionFolders(["2.1.300", "2.1.334", "2.1.99"]) == ["2.1.300", "2.1.99"], "old versions offered, newest kept")
+        expect(CleanupRules.oldVersionFolders(["1.0", "2.0"], keep: ["1.0"]).isEmpty, "kept version not offered")
+        let manifest = #"{"version":2,"plugins":{"kit@m":[{"scope":"project","installPath":"/p/cache/m/kit/3.1.0"},{"scope":"user","installPath":"/p/cache/m/kit/3.6.0"}]}}"#
+        let inUse = CleanupRules.pluginPathsInUse(json: Data(manifest.utf8))
+        expect(inUse.contains("/p/cache/m/kit/3.1.0") && inUse.contains("/p/cache/m/kit/3.6.0"), "plugin versions in use, incl. project scope")
+        let home = FileSizer.home
+        expect(CleanupRules.touchesProtectedAIData(home.appendingPathComponent("Library/Application Support/Code/User/globalStorage")), "VS Code user data protected")
+        expect(CleanupRules.touchesProtectedAIData(home.appendingPathComponent(".gemini/antigravity/brain")), "agent memory protected")
+        expect(!CleanupRules.touchesProtectedAIData(home.appendingPathComponent("Library/Application Support/Antigravity/Partitions/hub/Cache")), "partition cache allowed")
+        expect(CleanupRules.rule(CleanupRules.aiSessionsID)?.critical == true && CleanupRules.rule(CleanupRules.aiVMsID)?.critical == true
+               && CleanupRules.rule(CleanupRules.aiCachesID)?.critical == false, "critical flags")
         // Access gate: other apps' data needs Full Disk Access; personal folders only in quiet mode
         let h = FileSizer.home.path
         expect(Access.isAppData(h + "/Library/Containers/com.docker.docker/Data"), "containers are app data")

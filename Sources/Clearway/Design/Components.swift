@@ -192,6 +192,7 @@ struct GroupRow: View {
                 HStack(spacing: 8) {
                     Text(group.title).font(.title3.weight(.medium))
                     if group.safety != .safe { SafetyPill(safety: group.safety) }
+                    if group.critical { Pill(text: "Important data", tint: .orange) }
                 }
                 Text(group.note ?? group.detail).font(.body).foregroundStyle(.secondary).lineLimit(2)
             }
