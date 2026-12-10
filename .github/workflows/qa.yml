@@ -1,0 +1,28 @@
+# Runs the full QA pipeline (scripts/qa.sh) on every push and pull request.
+# Screenshots of every page and the report are attached to the run as "qa-results".
+name: QA
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: QA pipeline
+        run: scripts/qa.sh
+      - name: Summary
+        if: always()
+        run: '[ -f build.noindex/qa/report.md ] && cat build.noindex/qa/report.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-results
+          path: build.noindex/qa

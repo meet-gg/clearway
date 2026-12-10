@@ -156,7 +156,7 @@ Don't use sudo and don't change anything else on my Mac.
 | 🏠 | **Overview** | Disk at a glance, where your space goes, shortcuts to every tool |
 | ✨ | **Smart Care** | One pass over everything, one short plan. Optional weekly/monthly reminders |
 | 📈 | **My Activity** | Space freed, free-space trend, recently removed items |
-| 🗑️ | **Clean Up** | App caches, logs, package-manager caches (npm, Yarn, pnpm, Gradle, Cargo, Bun, pip, uv, Poetry, CocoaPods, conda, Homebrew), Xcode data, chat and meeting app caches (Slack, Discord, Teams, Zoom, WhatsApp, Spotify), Adobe, Mail and Steam caches, old `node_modules` and Python venvs, Docker and VM disks, Android emulators, leftover macOS installers, and **AI coding tool leftovers** (Cursor, VS Code, Windsurf, Antigravity, Kiro, Claude, Codex, Copilot: caches, old builds, unused plugin versions, stale chats, agent worktrees, local models, Claude's VM) |
+| 🗑️ | **Clean Up** | App caches, logs, package-manager caches (npm, Yarn, pnpm, Gradle, Cargo, Bun, pip, uv, Poetry, CocoaPods, conda, Homebrew), Xcode data, chat and meeting app caches (Slack, Discord, Teams, Zoom, WhatsApp, Spotify), Adobe, Mail and Steam caches, old `node_modules` and Python venvs, Docker and VM disks, Android emulators, leftover macOS installers, downloaded `.dmg`/`.pkg` installers, duplicate app copies, aerial wallpaper videos, GarageBand/Logic libraries of deleted apps, leftover background tasks, **Homebrew, Docker and iOS simulator cleanup using each tool's own command**, and **AI coding tool leftovers** (Cursor, VS Code, Windsurf, Antigravity, Kiro, Claude, Codex, Copilot: caches, old builds, unused plugin versions, stale chats, agent worktrees, local models, Claude's VM) |
 | 🗂️ | **System Data** | What's really inside the grey "System Data" bar: Library folders, snapshots, purgeable space, swap |
 | 🟩 | **Storage Map** | Treemap of your home folder, with "grew since last scan" and "unused for a year" |
 | 📦 | **Uninstaller** | Remove apps **with** their leftover files, and find leftovers from apps you already deleted |
@@ -165,7 +165,7 @@ Don't use sudo and don't change anything else on my Mac.
 | 🖼️ | **Similar Photos** | Near-identical shots and old screenshots (Vision). Never touches your Photos library |
 | ☁️ | **Cloud Cleanup** | Make iCloud Drive, Dropbox and Google Drive files online-only to free local space |
 | ⚡ | **Performance** | Live memory, CPU, temperature and uptime; login and background items; heaviest apps |
-| 🛠️ | **Maintenance** | Flush DNS, reindex Spotlight, thin snapshots, free purgeable space and more, each explained first |
+| 🛠️ | **Maintenance** | Flush DNS, reindex Spotlight, reset Quick Look, thin snapshots, free purgeable space and more, each explained first |
 | ⬇️ | **Updates** | Finds newer versions using each app's update feed, the App Store and Homebrew |
 | 🧩 | **Extensions** | Browser extensions (Safari, Chrome, Brave, Edge, Arc, Firefox) and system plug-ins |
 | 🛡️ | **Security** | Gatekeeper, XProtect, SIP, FileVault and Firewall status, plus what starts automatically |
@@ -206,6 +206,7 @@ open build.noindex/Clearway.app
 Useful extras:
 
 ```sh
+scripts/qa.sh                                     # full QA pipeline (scripts/qa.sh --quick: build + checks)
 swift run ClearwayChecks                          # self-checks for every area
 open build.noindex/Clearway.app --args --tool cleanUp     # open straight to a page
 ```
@@ -259,7 +260,7 @@ The scan flags real warning signs, such as scripts running from hidden folders o
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome. Please run `swift run ClearwayChecks` before opening a PR.
+Issues and pull requests are welcome. Please run `scripts/qa.sh` before opening a PR: it builds the app, runs every check, opens every page and tests the installer and in-place updates. [docs/PIPELINE.md](docs/PIPELINE.md) describes how features are researched, planned, tested and shipped.
 
 ## 📄 License
 

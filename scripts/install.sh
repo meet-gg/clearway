@@ -85,15 +85,20 @@ ok "Supported"
 
 # Update an existing installation in place (never leave a second copy); otherwise use /Applications.
 EXISTING=""
-for d in /Applications "$HOME/Applications"; do
+# CLEARWAY_INSTALL_DIR: install somewhere else (used by scripts/qa.sh so tests never touch /Applications).
+if [[ -n "${CLEARWAY_INSTALL_DIR:-}" ]]; then
+  mkdir -p "$CLEARWAY_INSTALL_DIR"
+  [[ -d "$CLEARWAY_INSTALL_DIR/Clearway.app" ]] && EXISTING="$CLEARWAY_INSTALL_DIR/Clearway.app"
+fi
+[[ -z "${CLEARWAY_INSTALL_DIR:-}" ]] && for d in /Applications "$HOME/Applications"; do
   [[ -d "$d/Clearway.app" ]] && { EXISTING="$d/Clearway.app"; break; }
 done
-if [[ -z "$EXISTING" ]]; then
+if [[ -z "$EXISTING" && -z "${CLEARWAY_INSTALL_DIR:-}" ]]; then
   EXISTING=$(mdfind "kMDItemCFBundleIdentifier == 'dev.clearway.mac'" 2>/dev/null | grep -E '\.app$' \
     | grep -vE '^/Volumes/|/\.Trash/|AppTranslocation|\.noindex/|/build/' | head -1)
 fi
 DEST="${EXISTING:+$(dirname "$EXISTING")}"
-DEST="${DEST:-/Applications}"
+DEST="${DEST:-${CLEARWAY_INSTALL_DIR:-/Applications}}"
 if [[ ! -w "$DEST" ]]; then
   DEST="$HOME/Applications"
   mkdir -p "$DEST" || fail "Can't create ${DEST}."
@@ -121,7 +126,8 @@ if [[ -n "$OLD_VERSION" ]]; then
 else
   step "🚚" "Installing to ${DEST}"
 fi
-pkill -x Clearway 2>/dev/null && sleep 1
+# Quit only the copy being replaced (never another Clearway on this Mac).
+pkill -f "$APP/Contents/MacOS/Clearway" 2>/dev/null && sleep 1
 rm -rf "$APP" || fail "Can't replace ${APP}. Quit Clearway, or move it to the Bin, and try again."
 mv "$TMP/x/Clearway.app" "$DEST/" || fail "Can't move Clearway into ${DEST}."
 ok "$APP"
@@ -140,11 +146,11 @@ ok "Ready (no \"Not Opened\" warning)"
 # ---------- 5. Launch ----------
 step "🚀" "Opening Clearway"
 START=$(date +%s)
-open "$APP" || fail "macOS refused to open ${APP}."
-( for _ in $(seq 1 30); do sleep 0.5; pgrep -x Clearway >/dev/null && exit 0; done; exit 1 ) &
+open ${CLEARWAY_INSTALL_DIR:+-n} "$APP" || fail "macOS refused to open ${APP}."
+( for _ in $(seq 1 30); do sleep 0.5; pgrep -f "$APP/Contents/MacOS/Clearway" >/dev/null && exit 0; done; exit 1 ) &
 spin $! "Starting up…"
 sleep 2
-if ! pgrep -x Clearway >/dev/null; then
+if ! pgrep -f "$APP/Contents/MacOS/Clearway" >/dev/null; then
   REPORT=$(ls -t "$HOME/Library/Logs/DiagnosticReports"/Clearway* 2>/dev/null | head -1)
   if [[ -n "$REPORT" && $(stat -f %m "$REPORT") -ge $START ]]; then
     info "Crash report: ${REPORT}"

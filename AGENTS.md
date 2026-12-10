@@ -11,7 +11,11 @@ Read automatically by Claude Code (via `CLAUDE.md`), Gemini CLI, Codex and simil
 
 ## Working on the code
 - SwiftPM project, Swift 5 language mode, macOS 14+. No Xcode project and no XCTest.
-- Build: `swift build`. App bundle: `scripts/bundle.sh`. Checks: `swift run ClearwayChecks` (must pass before committing).
+- Build: `swift build`. App bundle: `scripts/bundle.sh`. Checks: `swift run ClearwayChecks`.
+- **QA: `scripts/qa.sh` must pass before pushing** (`--quick` while iterating). New features follow
+  `docs/PIPELINE.md`: research → plan in `docs/features/` → build → checks → QA → ship.
+- Tool-managed data (Homebrew, Docker, simulators) is cleaned with the tool's own command via
+  `ToolCommand`, never by deleting its files.
 - `Sources/ClearwayCore`: logic with no UI (scanners, safety rules, Trash/Put Back). `Sources/Clearway`: SwiftUI views.
 - Safety rules: anything that removes files must go through `TrashService.trash` (never `removeItem`), respect `Protected` and `Exclusions`, and confirm with the user first. Scans must stay read-only.
 - Keep heavy filesystem work off the main actor. Keep `Tool.view` type-erased (`AnyView`): a deep `some View` switch crashes optimized builds at launch.

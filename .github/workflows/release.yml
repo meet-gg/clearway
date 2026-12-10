@@ -46,10 +46,14 @@ jobs:
           rm "$RUNNER_TEMP/clearway.p12"
           echo "CLEARWAY_KEYCHAIN=$KC" >> "$GITHUB_ENV"
           echo "CLEARWAY_KEYCHAIN_PASSWORD=$KC_PASS" >> "$GITHUB_ENV"
-      - name: Build, DMG and zip
-        run: scripts/make-dmg.sh
-      - name: Checks
-        run: swift run ClearwayChecks
+      - name: QA pipeline (build, checks, safety, bundle, UI self-test, installer and update E2E)
+        run: scripts/qa.sh
+      - name: QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-${{ github.ref_name }}
+          path: build.noindex/qa
       - name: Check version matches tag
         run: |
           V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build.noindex/Clearway.app/Contents/Info.plist)

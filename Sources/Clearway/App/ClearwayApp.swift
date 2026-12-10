@@ -35,6 +35,10 @@ struct ClearwayApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let dir = SelfTest.outputDir {
+            Task { @MainActor in await SelfTest.run(dir) }
+            return
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         Task { @MainActor in

@@ -16,10 +16,7 @@ public enum CleanupScanner {
         await withTaskGroup(of: (Int, CleanGroup, [URL: String])?.self) { group in
             for (i, rule) in CleanupRules.all.enumerated() {
                 group.addTask {
-                    let (files, note, notes) = await resolve(rule, sessionAgeDays: sessionAgeDays, now: now)
-                    var g = CleanGroup(id: rule.id, title: rule.title, detail: rule.detail, symbol: rule.symbol,
-                                       safety: rule.safety, files: files, note: note)
-                    g.critical = rule.critical
+                    let (g, notes) = await scanOne(rule, sessionAgeDays: sessionAgeDays, now: now)
                     return (i, g, notes)
                 }
             }
@@ -34,6 +31,35 @@ public enum CleanupScanner {
             }
             return CleanupScanResult(groups: collected.sorted { $0.0 < $1.0 }.map(\.1), notes: notes)
         }
+    }
+
+    static func scanOne(_ rule: CleanupRule, sessionAgeDays: Int, now: Date) async -> (CleanGroup, [URL: String]) {
+        var command: ToolCommand?
+        let (files, note, notes): ([FoundFile], String?, [URL: String])
+        switch rule.id {
+        case CleanupRules.homebrewID, CleanupRules.dockerPruneID, CleanupRules.simulatorsID:
+            let r = rule.id == CleanupRules.homebrewID ? await ToolCleanups.homebrew()
+                : rule.id == CleanupRules.dockerPruneID ? await ToolCleanups.docker() : await ToolCleanups.simulators()
+            (files, note, notes, command) = (r.0, r.1, r.2, r.3)
+        default:
+            (files, note, notes) = await resolve(rule, sessionAgeDays: sessionAgeDays, now: now)
+        }
+        var g = CleanGroup(id: rule.id, title: rule.title, detail: rule.detail, symbol: rule.symbol,
+                           safety: rule.safety, files: files, note: note)
+        g.critical = rule.critical
+        g.command = files.isEmpty ? nil : command
+        return (g, notes)
+    }
+
+    /// Seconds each rule takes on its own (for the QA performance budget).
+    public static func timings(sessionAgeDays: Int) async -> [(rule: String, seconds: Double)] {
+        var out: [(String, Double)] = []
+        for rule in CleanupRules.all {
+            let t = Date()
+            _ = await scanOne(rule, sessionAgeDays: sessionAgeDays, now: Date())
+            out.append((rule.title, Date().timeIntervalSince(t)))
+        }
+        return out
     }
 
     // MARK: - Rule resolution
@@ -63,6 +89,11 @@ public enum CleanupScanner {
             if Apps.isRunning("com.anthropic.claudefordesktop") { return ([], "Hidden while Claude is open. Quit Claude to include its virtual machine.", [:]) }
             return (await FileSizer.found([vm]), nil, [vm: "Claude agent mode"])
         case CleanupRules.projectDepsID: return await projectDependencies(now: now)
+        case CleanupRules.duplicateAppsID: return await ToolCleanups.duplicateApps()
+        case CleanupRules.aerialsID: return await SystemLeftovers.aerials()
+        case CleanupRules.soundLibrariesID: return await SystemLeftovers.soundLibraries()
+        case CleanupRules.brokenLaunchItemsID: return await SystemLeftovers.brokenLaunchItems()
+        case CleanupRules.downloadedInstallersID: return await ToolCleanups.downloadedInstallers(now: now)
         case CleanupRules.vmDisksID: return await vmDisks()
         case CleanupRules.androidID:
             let urls = children(of: FileSizer.url("~/.android/avd")).filter { $0.pathExtension == "avd" }
@@ -209,6 +240,12 @@ public enum CleanupScanner {
     }
 
     /// Shown when automatic scans skipped Desktop/Documents to avoid macOS permission pop-ups.
+    static func personalFoldersNote(forDownloads: Bool) -> String? {
+        let dirs = ["~/Downloads", "~/Desktop"].map { FileSizer.url($0) }
+        let skipped = dirs.contains { !Access.mayRead($0) && FileManager.default.fileExists(atPath: $0.path) }
+        return skipped ? "Downloads and Desktop are included once Clearway has Full Disk Access." : nil
+    }
+
     static func personalFoldersNote() -> String? {
         let skipped = CleanupRules.worktreeSearchRoots.contains { !Access.mayRead(FileSizer.url($0)) && FileManager.default.fileExists(atPath: FileSizer.url($0).path) }
         return skipped ? "Projects in Desktop and Documents are included once Clearway has Full Disk Access." : nil

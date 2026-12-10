@@ -65,6 +65,14 @@ public enum MaintenanceCatalog {
                 adminCommand: nil, userProgram: (lsregister, ["-kill", "-r", "-domain", "local", "-domain", "system", "-domain", "user"]),
                 unavailableReason: nil),
             MaintenanceTask(
+                id: "quicklook", title: "Reset Quick Look",
+                summary: "Fixes blank, wrong or missing previews and thumbnails.",
+                details: "Quick Look keeps a cache of thumbnails and a list of preview plug-ins. If previews show the wrong picture, stay blank, or a newly installed app's previews don't appear, resetting both makes Finder generate them fresh. Nothing else changes and no password is needed.",
+                symbol: "eye", needsAdmin: false,
+                commandText: "qlmanage -r cache && qlmanage -r",
+                adminCommand: nil, userProgram: ("/bin/sh", ["-c", "/usr/bin/qlmanage -r cache && /usr/bin/qlmanage -r"]),
+                unavailableReason: nil),
+            MaintenanceTask(
                 id: "memory", title: "Free up memory",
                 summary: "Clears the disk cache held in memory.",
                 details: "macOS keeps recently used files in memory so they open faster, and normally gives that memory back on demand. Purging empties the cache immediately. It's mostly useful right before launching something memory-hungry; things may feel slightly slower for a moment while the cache refills.",

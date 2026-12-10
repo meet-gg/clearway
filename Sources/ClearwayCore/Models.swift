@@ -53,6 +53,9 @@ public struct CleanGroup: Identifiable, Hashable, Sendable {
     /// Important data that can't simply be rebuilt (chat history, VMs, models, backups):
     /// removing it needs a second, explicit confirmation.
     public var critical: Bool = false
+    /// Cleaned by running the tool's own command (brew, docker, simctl) instead of moving files
+    /// to the Trash. All-or-nothing: items can't be picked one by one.
+    public var command: ToolCommand?
 
     public init(id: String, title: String, detail: String, symbol: String, safety: Safety, files: [FoundFile], note: String? = nil) {
         self.id = id

@@ -52,6 +52,14 @@ public enum CleanupRules {
     public static let localModelsID = "local-models"
     public static let iosBackupsID = "ios-backups"
     public static let iosUpdatesID = "ios-updates"
+    public static let homebrewID = "homebrew"
+    public static let dockerPruneID = "dockerPrune"
+    public static let simulatorsID = "simulators"
+    public static let duplicateAppsID = "duplicateApps"
+    public static let downloadedInstallersID = "downloadedInstallers"
+    public static let aerialsID = "aerials"
+    public static let soundLibrariesID = "soundLibraries"
+    public static let brokenLaunchItemsID = "brokenLaunchItems"
     public static let chatCachesID = "chat-caches"
     public static let mediaCachesID = "media-caches"
     public static let projectDepsID = "project-deps"
@@ -85,6 +93,15 @@ public enum CleanupRules {
                     detail: "Intermediate build products and simulator caches. Xcode recreates them on the next build.",
                     symbol: "hammer", safety: .safe,
                     sources: [.children("~/Library/Developer/Xcode/DerivedData"), .paths(["~/Library/Developer/CoreSimulator/Caches"])]),
+        CleanupRule(id: simulatorsID, title: "Unavailable iOS simulators",
+                    detail: "Simulators for iOS versions no longer installed. They can't run anymore. Removed with Apple's own 'xcrun simctl delete unavailable'.",
+                    symbol: "ipad.and.iphone", safety: .safe, sources: [.custom]),
+        CleanupRule(id: homebrewID, title: "Homebrew leftovers",
+                    detail: "Old versions of upgraded packages and downloads Homebrew no longer needs. Cleaned with Homebrew's own 'brew cleanup', so Homebrew stays consistent.",
+                    symbol: "mug", safety: .safe, sources: [.custom]),
+        CleanupRule(id: dockerPruneID, title: "Unused Docker data",
+                    detail: "Stopped containers, images no container uses and build cache, removed with 'docker system prune -a'. Volumes (databases and other saved data) are never touched. Images download again when needed.",
+                    symbol: "shippingbox", safety: .review, sources: [.custom]),
         CleanupRule(id: xcodeKeepsID, title: "Xcode archives and device support",
                     detail: "Archived app builds (needed to symbolicate old crash reports) and debug symbols for devices you have connected.",
                     symbol: "archivebox", safety: .review,
@@ -122,6 +139,21 @@ public enum CleanupRules {
         CleanupRule(id: installersID, title: "macOS installers",
                     detail: "'Install macOS' apps left in Applications after an upgrade. Keep one only if you make bootable installers.",
                     symbol: "externaldrive.badge.plus", safety: .review, sources: [.custom]),
+        CleanupRule(id: duplicateAppsID, title: "Duplicate app copies",
+                    detail: "The same app saved more than once, for example an old copy in Downloads next to the one in Applications. The copy in Applications (or the newest version) is always kept.",
+                    symbol: "square.on.square.dashed", safety: .review, sources: [.custom]),
+        CleanupRule(id: downloadedInstallersID, title: "Downloaded installers",
+                    detail: "Disk images (.dmg) and packages (.pkg) in Downloads. Once an app is installed, its installer is no longer needed.",
+                    symbol: "arrow.down.app", safety: .review, sources: [.custom]),
+        CleanupRule(id: aerialsID, title: "Aerial wallpaper videos",
+                    detail: "Videos macOS downloaded for aerial wallpapers and screen savers. It never removes them on its own. Only offered when no aerial is in use, so they won't download again.",
+                    symbol: "mountain.2", safety: .safe, sources: [.custom]),
+        CleanupRule(id: soundLibrariesID, title: "GarageBand and Logic sound libraries",
+                    detail: "Instruments and loops downloaded for GarageBand, Logic Pro or MainStage, left behind after those apps were deleted. Only offered when none of them is installed. Your own songs are never touched.",
+                    symbol: "pianokeys", safety: .review, sources: [.custom]),
+        CleanupRule(id: brokenLaunchItemsID, title: "Leftover background tasks",
+                    detail: "Launch agents and daemons from apps you've deleted. They try to start a program that no longer exists, which can leave stale entries in Login Items.",
+                    symbol: "bolt.slash", safety: .review, sources: [.custom]),
         CleanupRule(id: iosBackupsID, title: "iPhone and iPad backups",
                     detail: "Local device backups made by Finder. Keep any you might need to restore a device.",
                     symbol: "iphone", safety: .review, sources: [.custom], critical: true),

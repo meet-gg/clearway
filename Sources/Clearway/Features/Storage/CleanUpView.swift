@@ -36,7 +36,7 @@ final class CleanUpModel: ObservableObject {
     var selectableGroups: [CleanGroup] { groups.filter { !$0.isEmpty && $0.safety != .managed } }
 
     func chosenFiles(_ g: CleanGroup) -> [FoundFile] {
-        if g.id == CleanupRules.trashID { return g.files }
+        if g.id == CleanupRules.trashID || g.command != nil { return g.files }
         return g.files.filter { !unticked.contains($0.url) }
     }
 
@@ -90,10 +90,14 @@ final class CleanUpModel: ObservableObject {
     var confirmText: String {
         let trashGroup = selectedGroups.first { $0.id == CleanupRules.trashID }
         let movable = selectedGroups.filter { $0.id != CleanupRules.trashID }
-        let count = movable.reduce(0) { $0 + chosenFiles($1).count }
-        let size = movable.reduce(0) { $0 + selectedSize($1) }
         var parts: [String] = []
+        let tools = selectedGroups.filter { $0.command != nil }
+        let count = movable.filter { $0.command == nil }.reduce(0) { $0 + chosenFiles($1).count }
+        let size = movable.filter { $0.command == nil }.reduce(0) { $0 + selectedSize($1) }
         if count > 0 { parts.append(confirmMessage(count: count, size: size)) }
+        if !tools.isEmpty {
+            parts.append(tools.map { "\($0.title): runs \($0.command!.display) (\(Format.bytes($0.size)))" }.joined(separator: "\n") + "\nThese are removed by the tool itself, not moved to the Trash.")
+        }
         if let trashGroup {
             parts.append("The Trash will be emptied first (\(Format.bytes(trashGroup.size))). Emptying the Trash is permanent and can't be undone.")
         }
@@ -101,7 +105,17 @@ final class CleanUpModel: ObservableObject {
     }
 
     func clean() async {
-        let movable = selectedGroups.filter { $0.id != CleanupRules.trashID }.flatMap { chosenFiles($0) }
+        let movable = selectedGroups.filter { $0.id != CleanupRules.trashID && $0.command == nil }.flatMap { chosenFiles($0) }
+        // Tool cleanups (brew, docker, simctl) run their own command; nothing goes to the Trash.
+        var toolFreed: Int64 = 0
+        var toolErrors: [String] = []
+        for g in selectedGroups { if let c = g.command {
+            if let err = await ToolCleanups.run(c) { toolErrors.append(err) } else {
+                toolFreed += g.size
+                // No Trash copy exists, so the record has no Put Back.
+                ActionLog.shared.add([RemovalRecord(original: "\(g.title) (\(c.display))", trashed: nil, size: g.size, tool: "Clean Up")])
+            }
+        } }
         let trashSize = selectedGroups.first { $0.id == CleanupRules.trashID }?.size ?? 0
         // Empty the Trash before moving new things into it, or we'd delete them for good.
         var emptied = false
@@ -112,7 +126,11 @@ final class CleanUpModel: ObservableObject {
         } else if emptiesTrash {
             AppState.shared.refreshDisk()
             AppState.shared.show(emptied ? "Emptied the Trash · \(Format.bytes(trashSize)) freed" : "Couldn't empty the Trash")
+        } else if toolFreed > 0 {
+            AppState.shared.refreshDisk()
+            AppState.shared.show("\(Format.bytes(toolFreed)) freed")
         }
+        if !toolErrors.isEmpty { AppState.shared.show(toolErrors.joined(separator: "\n")) }
         await scan()
     }
 }
@@ -239,6 +257,10 @@ private struct CleanGroupSheet: View {
                 }
                 .padding(24)
 
+                if let c = g.command {
+                    Label("Cleaned with \(c.display), the tool's own command, so it stays consistent. This can't be undone from the Trash, and items can't be picked one by one.", systemImage: "terminal")
+                        .foregroundStyle(.secondary).padding(.horizontal, 24).padding(.bottom, 12)
+                }
                 if g.id == CleanupRules.trashID {
                     Label("Emptying the Trash removes everything in it permanently. Items can't be picked one by one here.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Theme.warn).padding(.horizontal, 24).padding(.bottom, 12)
@@ -264,7 +286,7 @@ private struct CleanGroupSheet: View {
     }
 
     private func fileRow(_ f: FoundFile, in g: CleanGroup) -> some View {
-        let isTrash = g.id == CleanupRules.trashID
+        let isTrash = g.id == CleanupRules.trashID || g.command != nil
         let on = model.selected.contains(g.id) && !model.unticked.contains(f.url)
         return HStack(spacing: 14) {
             if !isTrash {

@@ -10,8 +10,9 @@ public struct ShellResult: Sendable {
 public enum Shell {
     /// Runs a program directly (no shell), returns stdout/stderr. Blocking; call from a background task.
     @discardableResult
-    public static func run(_ launchPath: String, _ args: [String] = [], timeout: TimeInterval = 60) -> ShellResult {
+    public static func run(_ launchPath: String, _ args: [String] = [], timeout: TimeInterval = 60, environment: [String: String]? = nil) -> ShellResult {
         let p = Process()
+        if let environment { p.environment = environment }
         p.executableURL = URL(fileURLWithPath: launchPath)
         p.arguments = args
         let out = Pipe(), err = Pipe()
@@ -35,8 +36,8 @@ public enum Shell {
     }
 
     /// Async wrapper.
-    public static func runAsync(_ launchPath: String, _ args: [String] = [], timeout: TimeInterval = 60) async -> ShellResult {
-        await Task.detached { run(launchPath, args, timeout: timeout) }.value
+    public static func runAsync(_ launchPath: String, _ args: [String] = [], timeout: TimeInterval = 60, environment: [String: String]? = nil) async -> ShellResult {
+        await Task.detached { run(launchPath, args, timeout: timeout, environment: environment) }.value
     }
 
     /// Runs a shell command as root via the standard macOS password prompt.

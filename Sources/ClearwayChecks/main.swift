@@ -9,6 +9,45 @@ func check(_ name: String, _ results: [String]) {
     failures += results
 }
 
+// `ClearwayChecks --e2e-update <Clearway.zip> <empty dir>`: end-to-end test of updating in place.
+// Installs an "old" copy (version 0.0.1) in <dir>, then runs the real update path on it
+// (prepare + installer script) and checks exactly one, newer, validly signed app remains.
+if let i = CommandLine.arguments.firstIndex(of: "--e2e-update"), i + 2 < CommandLine.arguments.count {
+    let zip = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 2])
+    func fail(_ m: String) -> Never { print("FAIL e2e-update: \(m)"); exit(1) }
+    let fm = FileManager.default
+    try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    let target = dir.appendingPathComponent("Clearway.app")
+    // 1. An old installed copy.
+    let seed = dir.appendingPathComponent(".seed")
+    guard Shell.run("/usr/bin/ditto", ["-x", "-k", zip.path, seed.path]).ok else { fail("can't unzip") }
+    try? fm.removeItem(at: target)
+    do { try fm.moveItem(at: seed.appendingPathComponent("Clearway.app"), to: target) } catch { fail("seed: \(error)") }
+    try? fm.removeItem(at: seed)
+    let plist = target.appendingPathComponent("Contents/Info.plist").path
+    Shell.run("/usr/libexec/PlistBuddy", ["-c", "Set :CFBundleShortVersionString 0.0.1", plist])
+    Shell.run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", target.path])
+    // 2. The real update path.
+    let newApp: URL
+    do { newApp = try SelfUpdate.prepare(zip: zip, expectedNewerThan: "0.0.1") } catch { fail("prepare: \(error)") }
+    let waiter = Process(); waiter.executableURL = URL(fileURLWithPath: "/bin/sleep"); waiter.arguments = ["1"]
+    try? waiter.run()
+    // Same script the app runs, minus relaunching the app.
+    let script = SelfUpdate.installScript(pid: waiter.processIdentifier, newApp: newApp, target: target)
+        .replacingOccurrences(of: "open \"$TARGET\"", with: "true")
+    let r = Shell.run("/bin/bash", ["-c", script], timeout: 60)
+    guard r.ok else { fail("installer exit \(r.status): \(r.error)") }
+    // 3. Checks.
+    let version = Shell.run("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleShortVersionString", plist]).output.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard version != "0.0.1", !version.isEmpty else { fail("version still \(version)") }
+    let apps = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".app") || $0.contains("clearway-old") }
+    guard apps == ["Clearway.app"] else { fail("expected exactly one app, found \(apps)") }
+    guard Shell.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", target.path]).ok else { fail("signature invalid after update") }
+    print("PASS e2e-update: 0.0.1 -> \(version) in place, one app, signature valid")
+    exit(0)
+}
+
 // `swift run ClearwayChecks --cleanup` prints what Clean Up finds (read-only) and how long it took.
 if CommandLine.arguments.contains("--cleanup") {
     let sem = DispatchSemaphore(value: 0)
@@ -17,6 +56,9 @@ if CommandLine.arguments.contains("--cleanup") {
         let r = await CleanupScanner.scan(sessionAgeDays: 90)
         for g in r.groups { print(String(format: "%-40@ %-7@ %4d items %10@", g.title as NSString, g.safety.rawValue as NSString, g.files.count, Format.bytes(g.size) as NSString), g.note ?? "") }
         print(String(format: "scan took %.1fs", Date().timeIntervalSince(t)))
+        if CommandLine.arguments.contains("--timing") {
+            for (rule, sec) in await CleanupScanner.timings(sessionAgeDays: 90) where sec > 0.2 { print(String(format: "  %5.2fs  %@", sec, rule as NSString)) }
+        }
         sem.signal()
     }
     sem.wait()

@@ -39,6 +39,41 @@ public enum StorageChecks {
             expect(!Access.$quiet.withValue(true) { Access.mayRead(h + "/Documents/x") }, "automatic scans skip Documents")
             expect(!Access.mayRead(h + "/Library/Containers/com.docker.docker"), "no app data without Full Disk Access")
         }
+        // Tool cleanups: parsers for brew / docker / simctl output.
+        expect(ToolCleanups.parseSize("34.6MB") == 34_600_000 && ToolCleanups.parseSize("1.1GB (47%)") == 1_100_000_000
+               && ToolCleanups.parseSize("512kB") == 512_000 && ToolCleanups.parseSize("0B") == 0, "tool size parsing")
+        let brewOut = "Would remove: /opt/homebrew/Cellar/node/22.1.0 (2,345 files, 81.2MB)\nWould remove: /Users/x/Library/Caches/Homebrew/wget--1.24.bottle.tar.gz (1.5MB)\n==> This operation would free approximately 82.7MB of disk space."
+        let brew = ToolCleanups.parseBrewDryRun(brewOut)
+        expect(brew.count == 2 && brew[0].path == "/opt/homebrew/Cellar/node/22.1.0" && brew[0].size == 81_200_000 && brew[1].size == 1_500_000, "brew dry-run parsing")
+        let df = """
+        {"Active":"2","Reclaimable":"1.2GB (52%)","Size":"2.3GB","TotalCount":"5","Type":"Images"}
+        {"Active":"0","Reclaimable":"10MB (100%)","Size":"10MB","TotalCount":"3","Type":"Containers"}
+        {"Active":"1","Reclaimable":"500MB (90%)","Size":"550MB","TotalCount":"2","Type":"Local Volumes"}
+        {"Active":"0","Reclaimable":"0B","Size":"0B","TotalCount":"0","Type":"Build Cache"}
+        """
+        let dock = ToolCleanups.parseDockerDF(df)
+        expect(dock.count == 2 && !dock.contains { $0.type.lowercased().contains("volume") } && dock[0].size == 1_200_000_000, "docker df parsing never offers volumes")
+        let sims = ToolCleanups.parseUnavailableSimulators(#"{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-16-0":[{"udid":"AAA","name":"iPhone 14","isAvailable":false}],"iOS-18":[{"udid":"BBB","name":"iPhone 16","isAvailable":true}]}}"#)
+        expect(sims.count == 1 && sims[0].udid == "AAA", "unavailable simulators parsing")
+        expect(ToolCommand(program: "/usr/local/bin/docker", args: ["system", "prune", "-a", "-f"]).display == "docker system prune -a", "tool command display")
+        expect(ToolCleanups.installerAppName("Clearway-0.2.0-arm64.dmg") == "clearway" && ToolCleanups.installerAppName("Visual Studio Code.dmg") == "visualstudiocode"
+               && ToolCleanups.installerAppName("googlechrome.dmg") == "googlechrome", "installer name matching")
+        let now = Date()
+        let copies = [
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Applications/Foo.app"), bundleID: "a.foo", version: "1.0", modified: now),
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Users/x/Downloads/Foo.app"), bundleID: "a.foo", version: "2.0", modified: now),
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Users/x/Downloads/Bar.app"), bundleID: "a.bar", version: "1.0", modified: now),
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Users/x/Desktop/Baz 1.app"), bundleID: "a.baz", version: "1.0", modified: now),
+            ToolCleanups.AppCopy(url: URL(fileURLWithPath: "/Users/x/Downloads/Baz.app"), bundleID: "a.baz", version: "1.5", modified: now),
+        ]
+        let extra = ToolCleanups.extraCopies(copies).map(\.0.url.path).sorted()
+        expect(extra == ["/Users/x/Desktop/Baz 1.app", "/Users/x/Downloads/Foo.app"], "duplicate apps keep the /Applications copy, else the newest version")
+        expect(CleanupRules.all.contains { $0.id == CleanupRules.dockerPruneID && $0.safety == .review }, "docker prune needs review")
+        expect(SystemLeftovers.aerialsInUse(indexPlist: #"{ Provider = "com.apple.wallpaper.choice.aerials" }"#)
+               && !SystemLeftovers.aerialsInUse(indexPlist: #"{ Provider = "com.apple.wallpaper.choice.image" }"#), "aerial wallpaper in use detection")
+        expect(SystemLeftovers.launchProgram(["ProgramArguments": ["/Applications/Gone.app/Contents/MacOS/helper", "--x"]]) == "/Applications/Gone.app/Contents/MacOS/helper"
+               && SystemLeftovers.launchProgram(["BundleProgram": "Contents/MacOS/x"]) == nil
+               && SystemLeftovers.launchProgram(["ProgramArguments": ["sh", "-c", "x"]]) == nil, "launch item program detection")
         expect(CleanupRules.isMacOSInstaller("Install macOS Sequoia.app") && !CleanupRules.isMacOSInstaller("Installer.app"), "macOS installer names")
         expect(CleanupRules.isDependencyFolder("node_modules", contains: { _ in false }) && CleanupRules.isDependencyFolder(".venv", contains: { $0 == "pyvenv.cfg" })
                && !CleanupRules.isDependencyFolder("env", contains: { _ in false }), "dependency folders")
