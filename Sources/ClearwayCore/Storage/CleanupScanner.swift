@@ -55,6 +55,16 @@ public enum CleanupScanner {
         case CleanupRules.worktreesID: return await worktrees(now: now)
         case CleanupRules.localModelsID: return await localModels()
         case CleanupRules.iosBackupsID: return await iosBackups()
+        case CleanupRules.chatCachesID: return await chatCaches()
+        case CleanupRules.projectDepsID: return await projectDependencies(now: now)
+        case CleanupRules.vmDisksID: return await vmDisks()
+        case CleanupRules.androidID:
+            let urls = children(of: FileSizer.url("~/.android/avd")).filter { $0.pathExtension == "avd" }
+                + children(of: FileSizer.url("~/Library/Android/sdk/system-images"))
+            return (await FileSizer.found(urls), Apps.isRunning("com.google.android.studio") ? "Quit Android Studio and any running emulator before removing these." : nil, [:])
+        case CleanupRules.installersID:
+            let urls = children(of: URL(fileURLWithPath: "/Applications")).filter { CleanupRules.isMacOSInstaller($0.lastPathComponent) }
+            return (await FileSizer.found(urls), nil, [:])
         case CleanupRules.iosUpdatesID:
             let urls = children(of: FileSizer.url("~/Library/iTunes")).filter { CleanupRules.isIOSUpdateFolder($0.lastPathComponent) }
             return (await FileSizer.found(urls), nil, [:])
@@ -73,6 +83,7 @@ public enum CleanupScanner {
 
     /// Direct children of a folder (hidden included, `.DS_Store` skipped). Empty if unreadable.
     static func children(of url: URL) -> [URL] {
+        guard Access.mayRead(url) else { return [] }
         let items = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [])) ?? []
         return items.filter { $0.lastPathComponent != ".DS_Store" && $0.lastPathComponent != ".localized" }
     }
@@ -97,6 +108,83 @@ public enum CleanupScanner {
         }
         let note = skipped.isEmpty ? nil : "Skipped while \(listJoin(skipped)) \(skipped.count == 1 ? "is" : "are") open. Quit to include \(skipped.count == 1 ? "it" : "them")."
         return (await FileSizer.found(urls), note, [:])
+    }
+
+    // MARK: Chat apps
+
+    static func chatCaches() async -> ([FoundFile], String?, [URL: String]) {
+        var urls: [URL] = []
+        var skipped: [String] = []
+        for app in CleanupRules.chatApps {
+            let paths = app.paths.map { FileSizer.url($0) }.filter { FileSizer.exists($0) }
+            guard !paths.isEmpty else { continue }
+            if app.bundleIDs.contains(where: Apps.isRunning) { skipped.append(app.name) } else { urls += paths }
+        }
+        let note = skipped.isEmpty ? nil : "Skipped while \(listJoin(skipped)) \(skipped.count == 1 ? "is" : "are") open. Quit to include \(skipped.count == 1 ? "it" : "them")."
+        return (await FileSizer.found(urls), note, [:])
+    }
+
+    // MARK: Project dependencies
+
+    static func projectDependencies(now: Date) async -> ([FoundFile], String?, [URL: String]) {
+        let fm = FileManager.default
+        var found: [URL] = []
+        var notes: [URL: String] = [:]
+        var skip = CleanupRules.worktreeSkipNames
+        skip.subtract(["node_modules", ".venv", "venv"])
+
+        func lastChange(ofProject dir: URL, excluding dep: String) -> Date? {
+            let kids = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: [])) ?? []
+            return kids.filter { $0.lastPathComponent != dep && $0.lastPathComponent != ".DS_Store" }
+                .compactMap { modified($0) }.max()
+        }
+
+        func walk(_ dir: URL, depth: Int) {
+            guard depth <= 5, found.count < 500, Access.mayRead(dir) else { return }
+            let kids = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [])) ?? []
+            for k in kids {
+                let v = try? k.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard v?.isDirectory == true, v?.isSymbolicLink != true else { continue }
+                let name = k.lastPathComponent
+                if CleanupRules.isDependencyFolder(name, contains: { fm.fileExists(atPath: k.appendingPathComponent($0).path) }) {
+                    let changed = lastChange(ofProject: dir, excluding: name)
+                    if CleanupRules.isIdleProject(lastChange: changed, now: now) {
+                        found.append(k)
+                        let months = Int(now.timeIntervalSince(changed!) / (30 * 86400))
+                        notes[k] = "\(dir.lastPathComponent) untouched for \(months) months"
+                    }
+                    continue
+                }
+                if name.hasPrefix(".") || skip.contains(name) || name.hasSuffix(".app") { continue }
+                walk(k, depth: depth + 1)
+            }
+        }
+        for root in CleanupRules.worktreeSearchRoots { walk(FileSizer.url(root), depth: 0) }
+        return (await FileSizer.found(found), personalFoldersNote(), notes)
+    }
+
+    // MARK: Virtual machine disks
+
+    static func vmDisks() async -> ([FoundFile], String?, [URL: String]) {
+        var urls: [URL] = []
+        var notes: [URL: String] = [:]
+        var running: [String] = []
+        for vm in CleanupRules.vmDisks {
+            let u = FileSizer.url(vm.path)
+            guard FileSizer.exists(u) else { continue }
+            if vm.bundleIDs.contains(where: Apps.isRunning) { running.append(vm.name); continue }
+            urls.append(u)
+            notes[u] = vm.name
+        }
+        let note = running.isEmpty ? nil : "\(listJoin(running)) \(running.count == 1 ? "is" : "are") running, so \(running.count == 1 ? "its disk is" : "their disks are") hidden. To trim Docker safely, run 'docker system prune' in Terminal."
+        // Sizes come from allocated blocks, so sparse disks like Docker.raw show their real size, not the 1 TB Finder shows.
+        return (await FileSizer.found(urls), note, notes)
+    }
+
+    /// Shown when automatic scans skipped Desktop/Documents to avoid macOS permission pop-ups.
+    static func personalFoldersNote() -> String? {
+        let skipped = CleanupRules.worktreeSearchRoots.contains { !Access.mayRead(FileSizer.url($0)) && FileManager.default.fileExists(atPath: FileSizer.url($0).path) }
+        return skipped ? "Projects in Desktop and Documents are included once Clearway has Full Disk Access." : nil
     }
 
     static func listJoin(_ items: [String]) -> String {
@@ -161,7 +249,7 @@ public enum CleanupScanner {
 
     static func worktrees(now: Date) async -> ([FoundFile], String?, [URL: String]) {
         var dirs = children(of: FileSizer.url("~/.codex/worktrees"))
-        for root in CleanupRules.worktreeSearchRoots {
+        for root in CleanupRules.worktreeSearchRoots where Access.mayRead(FileSizer.url(root)) {
             for repo in findClaudeWorktreeParents(in: FileSizer.url(root), depth: CleanupRules.worktreeSearchDepth) {
                 dirs += children(of: repo)
             }

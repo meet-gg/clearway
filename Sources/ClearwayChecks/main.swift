@@ -9,6 +9,20 @@ func check(_ name: String, _ results: [String]) {
     failures += results
 }
 
+// `swift run ClearwayChecks --cleanup` prints what Clean Up finds (read-only) and how long it took.
+if CommandLine.arguments.contains("--cleanup") {
+    let sem = DispatchSemaphore(value: 0)
+    Task {
+        let t = Date()
+        let r = await CleanupScanner.scan(sessionAgeDays: 90)
+        for g in r.groups { print(String(format: "%-40@ %-7@ %4d items %10@", g.title as NSString, g.safety.rawValue as NSString, g.files.count, Format.bytes(g.size) as NSString), g.note ?? "") }
+        print(String(format: "scan took %.1fs", Date().timeIntervalSince(t)))
+        sem.signal()
+    }
+    sem.wait()
+    exit(0)
+}
+
 // `swift run ClearwayChecks --updates` prints a live report of what the Updates tool finds on this Mac.
 if CommandLine.arguments.contains("--updates") {
     let sem = DispatchSemaphore(value: 0)

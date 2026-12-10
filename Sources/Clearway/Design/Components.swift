@@ -335,16 +335,120 @@ struct Illustration: View {
 struct ScanningView: View {
     var title: String = "Scanning…"
     var detail: String = ""
+    /// 0...1 when known; nil shows an indeterminate bar.
+    var progress: Double? = nil
+
     var body: some View {
-        VStack(spacing: 14) {
-            ProgressView().controlSize(.large)
-            Text(title).font(.title3.weight(.medium))
-            if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+        VStack(alignment: .leading, spacing: 18) {
+            // Status line
+            HStack(spacing: 12) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    if !detail.isEmpty {
+                        Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            .contentTransition(.opacity)
+                    }
+                }
+                Spacer()
+                if let progress { Text("\(Int(progress * 100))%").font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+            if let progress {
+                ProgressView(value: progress).tint(Theme.accent).animation(.smooth, value: progress)
+            } else {
+                IndeterminateBar()
+            }
+            // Skeleton of the page that is about to appear
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    SkeletonBlock(width: 220, height: 34)
+                    Spacer()
+                    ForEach(0..<3, id: \.self) { _ in SkeletonBlock(width: 90, height: 34) }
+                }
+                SkeletonBlock(height: 12).frame(maxWidth: 360)
+            }
+            .padding(20)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+            VStack(spacing: 0) {
+                ForEach(0..<6, id: \.self) { i in
+                    HStack(spacing: 14) {
+                        SkeletonBlock(width: 18, height: 18, corner: 9)
+                        SkeletonBlock(width: 32, height: 32, corner: 8)
+                        VStack(alignment: .leading, spacing: 6) {
+                            SkeletonBlock(width: CGFloat([180, 140, 210, 160, 120, 190][i]), height: 11)
+                            SkeletonBlock(width: CGFloat([300, 260, 340, 220, 280, 250][i]), height: 9)
+                        }
+                        Spacer()
+                        SkeletonBlock(width: 64, height: 11)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 13)
+                    if i < 5 { Divider().opacity(0.5) }
+                }
+            }
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 80)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .shimmering()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(detail.isEmpty ? title : "\(title), \(detail)")
     }
+}
+
+/// A placeholder bar used in loading skeletons.
+struct SkeletonBlock: View {
+    var width: CGFloat? = nil
+    var height: CGFloat
+    var corner: CGFloat = 6
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(Color.primary.opacity(0.09))
+            .frame(width: width, height: height)
+            .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+    }
+}
+
+/// Thin indeterminate progress bar (a sliding highlight).
+struct IndeterminateBar: View {
+    @State private var phase: CGFloat = -0.4
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.08))
+                Capsule().fill(Theme.accent)
+                    .frame(width: geo.size.width * 0.35)
+                    .offset(x: geo.size.width * phase)
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 4)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { phase = 0.65 }
+        }
+    }
+}
+
+/// Soft moving highlight over loading placeholders. Respects Reduce Motion.
+struct Shimmer: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var x: CGFloat = -1
+    func body(content: Content) -> some View {
+        content.overlay {
+            if !reduceMotion {
+                GeometryReader { geo in
+                    LinearGradient(colors: [.clear, Color.white.opacity(0.10), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: geo.size.width * 0.5)
+                        .offset(x: geo.size.width * x)
+                        .blendMode(.plusLighter)
+                }
+                .allowsHitTesting(false)
+                .onAppear { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { x = 1.5 } }
+            }
+        }
+        .mask(content)
+    }
+}
+
+extension View {
+    func shimmering() -> some View { modifier(Shimmer()) }
 }
 
 /// Thin horizontal usage bar.

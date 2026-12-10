@@ -85,7 +85,7 @@ struct UpdatesView: View {
     var body: some View {
         ToolPage(title: "Updates", subtitle: "Newer versions of the apps you use.", rescan: model.scan, scanning: model.scanning) {
             if model.results.isEmpty && model.scanning {
-                ScanningView(title: "Checking for updates…", detail: model.total > 0 ? "\(model.progress) of \(model.total) apps" : "")
+                ScanningView(title: "Checking for updates…", detail: model.total > 0 ? "\(model.progress) of \(model.total) apps" : "", progress: model.total > 0 ? Double(model.progress) / Double(model.total) : nil)
             } else if model.results.isEmpty {
                 EmptyState(symbol: "arrow.down.circle", title: "Check your apps for updates",
                            message: "Clearway looks up each app's version using its own update feed, the App Store, or the Homebrew catalogue. Only app identifiers are sent; nothing about you.",

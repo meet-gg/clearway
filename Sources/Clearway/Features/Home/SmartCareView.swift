@@ -123,11 +123,12 @@ final class SmartCareModel: ObservableObject {
         var groups: [CleanGroup] = []
         progress("System junk and developer leftovers")
         // Same rules as Clean Up; Smart Care keeps only the Safe groups (never the Trash).
-        let cleanup = await CleanupScanner.scan(sessionAgeDays: UserDefaults.standard.object(forKey: "sessionAgeDays") as? Int ?? 90)
+        let cleanup = await Access.$quiet.withValue(true) { await CleanupScanner.scan(sessionAgeDays: UserDefaults.standard.object(forKey: "sessionAgeDays") as? Int ?? 90) }
         groups += cleanup.groups.filter { $0.safety == .safe && $0.id != "trash" && !$0.isEmpty }
 
         progress("Forgotten downloads")
-        let downloads = (try? FileManager.default.contentsOfDirectory(at: FileSizer.url("~/Downloads"), includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+        let downloadsDir = FileSizer.url("~/Downloads")
+        let downloads = !Access.mayRead(downloadsDir) ? [] : (try? FileManager.default.contentsOfDirectory(at: downloadsDir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
         let sixMonths = Date().addingTimeInterval(-182 * 86400)
         var old: [FoundFile] = []
         for u in downloads {
@@ -167,7 +168,7 @@ final class SmartCareScheduler {
         guard Date().timeIntervalSince(last) > interval else { return }
         UserDefaults.standard.set(Date(), forKey: "smartCareLastRun")
         Task {
-            let r = await SmartCareModel.scan { _ in }
+            let r = await Access.$quiet.withValue(true) { await SmartCareModel.scan { _ in } }
             let safe = r.groups.filter { $0.safety == .safe }.reduce(0) { $0 + $1.size }
             guard safe > 500_000_000 else { return }
             let c = UNMutableNotificationContent()

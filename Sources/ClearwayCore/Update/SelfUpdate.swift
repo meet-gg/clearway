@@ -140,14 +140,31 @@ public enum SelfUpdate {
 
     // MARK: Installing
 
-    /// Where the update should go. When the app runs from a disk image or macOS's translocation
-    /// folder (opened straight from Downloads), install into /Applications instead.
-    public static func installTarget(running: URL = Bundle.main.bundleURL) -> URL {
+    /// Where the update goes: always the existing app, replaced in place (never a second copy).
+    /// - Normal case: the running bundle's own path.
+    /// - Opened from Downloads, so macOS runs it from a hidden "translocated" copy: the original bundle.
+    /// - Running from the disk image: the copy in /Applications (the place it is meant to live).
+    public static func installTarget(running: URL = Bundle.main.bundleURL,
+                                     original: (URL) -> URL? = originalPath(ofTranslocated:)) -> URL {
         let p = running.path
-        if p.contains("/AppTranslocation/") || p.hasPrefix("/Volumes/") || p.hasPrefix(FileManager.default.temporaryDirectory.path) {
+        if p.contains("/AppTranslocation/") {
+            return original(running) ?? URL(fileURLWithPath: "/Applications/Clearway.app")
+        }
+        if p.hasPrefix("/Volumes/") || p.hasPrefix(FileManager.default.temporaryDirectory.path) {
             return URL(fileURLWithPath: "/Applications/Clearway.app")
         }
         return running
+    }
+
+    /// Asks macOS where a translocated app really lives (Security framework's SecTranslocate API).
+    public static func originalPath(ofTranslocated url: URL) -> URL? {
+        guard let h = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY),
+              let sym = dlsym(h, "SecTranslocateCreateOriginalPathForURL") else { return nil }
+        typealias Fn = @convention(c) (CFURL, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFURL>?
+        let fn = unsafeBitCast(sym, to: Fn.self)
+        guard let orig = fn(url as CFURL, nil)?.takeRetainedValue() as URL?, orig.path != url.path,
+              FileManager.default.fileExists(atPath: orig.path) else { return nil }
+        return orig
     }
 
     public static func canInstall(to target: URL) -> Bool {
@@ -169,7 +186,7 @@ public enum SelfUpdate {
           [ -e "$OLD" ] && mv "$OLD" "$TARGET"; open "$TARGET"; exit 1
         fi
         xattr -cr "$TARGET" 2>/dev/null
-        codesign --force --deep --sign - "$TARGET" >/dev/null 2>&1
+        codesign --verify --deep --strict "$TARGET" 2>/dev/null || codesign --force --deep --sign - "$TARGET" >/dev/null 2>&1
         rm -rf "$OLD"
         open "$TARGET"
         rm -rf "$(dirname "$(dirname "$NEW")")"

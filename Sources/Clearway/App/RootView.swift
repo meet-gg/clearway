@@ -7,6 +7,15 @@ struct RootView: View {
     @ObservedObject var updater = AppUpdater.shared
 
     var body: some View {
+        Group {
+            if settings.onboarded { main } else { SetupView().transition(.opacity) }
+        }
+        .animation(.smooth, value: settings.onboarded)
+        .preferredColorScheme(settings.theme == "light" ? .light : settings.theme == "dark" ? .dark : nil)
+        .tint(Theme.accent)
+    }
+
+    private var main: some View {
         NavigationSplitView {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 320)
@@ -22,11 +31,6 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { updater.showPrompt && settings.onboarded }, set: { if !$0 { updater.dismiss() } })) {
             UpdatePrompt()
         }
-        .sheet(isPresented: Binding(get: { !settings.onboarded }, set: { if !$0 { settings.onboarded = true } })) {
-            OnboardingView()
-        }
-        .preferredColorScheme(settings.theme == "light" ? .light : settings.theme == "dark" ? .dark : nil)
-        .tint(Theme.accent)
         .onAppear {
             state.refreshDisk()
             // Warm the slow login/background-items dump so Performance and Security open fast.
@@ -34,7 +38,7 @@ struct RootView: View {
             // Fill the Clean Up sidebar badge in the background so it shows before the page is opened.
             Task {
                 guard state.badges[.cleanUp] == nil else { return }
-                let r = await CleanupScanner.scan(sessionAgeDays: AppSettings.shared.sessionAgeDays)
+                let r = await Access.$quiet.withValue(true) { await CleanupScanner.scan(sessionAgeDays: AppSettings.shared.sessionAgeDays) }
                 let safe = r.groups.filter { $0.safety == .safe }.reduce(0) { $0 + $1.size }
                 if state.badges[.cleanUp] == nil { state.badges[.cleanUp] = safe }
             }

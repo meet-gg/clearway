@@ -1,4 +1,10 @@
-# Builds a universal Clearway.app and attaches it to a GitHub release when a tag like v0.1.0 is pushed.
+# Builds a universal Clearway.app and publishes a GitHub release when a tag like v0.2.0 is pushed.
+#
+# Signing: add two repository secrets so every release has the same identity and macOS keeps
+# Clearway's permissions across updates (without them the build is ad-hoc signed):
+#   CLEARWAY_P12           base64 of the Clearway signing .p12
+#   CLEARWAY_P12_PASSWORD  its password
+# Release notes: docs/releases/<tag>.md if it exists, otherwise generated from commits.
 name: Release
 on:
   push:
@@ -10,17 +16,35 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: scripts/bundle.sh --universal
+      - name: Signing identity
+        env:
+          P12: ${{ secrets.CLEARWAY_P12 }}
+          P12_PASSWORD: ${{ secrets.CLEARWAY_P12_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then echo "No signing secrets; building ad-hoc."; exit 0; fi
+          KC="$RUNNER_TEMP/clearway.keychain-db"
+          KC_PASS=$(openssl rand -hex 16)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/clearway.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/clearway.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" > /dev/null
+          rm "$RUNNER_TEMP/clearway.p12"
+          echo "CLEARWAY_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+          echo "CLEARWAY_KEYCHAIN_PASSWORD=$KC_PASS" >> "$GITHUB_ENV"
+      - name: Build, DMG and zip
+        run: scripts/make-dmg.sh
       - name: Checks
         run: swift run ClearwayChecks
-      - name: Package
+      - name: Check version matches tag
         run: |
-          cd build
-          ditto -c -k --keepParent Clearway.app "Clearway-${GITHUB_REF_NAME}.zip"
-          # Fixed name so releases/latest/download/Clearway.zip always points at the newest build.
-          cp "Clearway-${GITHUB_REF_NAME}.zip" Clearway.zip
+          V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build/Clearway.app/Contents/Info.plist)
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "App version $V doesn't match tag $GITHUB_REF_NAME"; exit 1; }
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "build/Clearway-${GITHUB_REF_NAME}.zip" build/Clearway.zip --title "Clearway ${GITHUB_REF_NAME}" --generate-notes
+        run: |
+          NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then ARGS=(--notes-file "$NOTES"); else ARGS=(--generate-notes); fi
+          gh release create "$GITHUB_REF_NAME" build/Clearway.zip build/Clearway.dmg --title "Clearway ${GITHUB_REF_NAME#v}" "${ARGS[@]}"

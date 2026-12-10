@@ -124,8 +124,11 @@ public enum HealthChecks {
         if let r {
             expect(SelfUpdate.isNewer(r, than: "0.1.2") && !SelfUpdate.isNewer(r, than: "0.2.0") && !SelfUpdate.isNewer(r, than: nil), "release newer")
         }
-        expect(SelfUpdate.installTarget(running: URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/ABC/d/Clearway.app")).path
-               == "/Applications/Clearway.app", "translocated install target")
+        let translocated = URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/ABC/d/Clearway.app")
+        expect(SelfUpdate.installTarget(running: translocated, original: { _ in URL(fileURLWithPath: "/Users/a/Downloads/Clearway.app") }).path
+               == "/Users/a/Downloads/Clearway.app", "translocated app updates its original, not a new copy")
+        expect(SelfUpdate.installTarget(running: translocated, original: { _ in nil }).path
+               == "/Applications/Clearway.app", "translocated fallback")
         expect(SelfUpdate.installTarget(running: URL(fileURLWithPath: "/Users/a/Applications/Clearway.app")).path
                == "/Users/a/Applications/Clearway.app", "in-place install target")
         let script = SelfUpdate.installScript(pid: 42, newApp: URL(fileURLWithPath: "/tmp/u/x/Clearway.app"), target: URL(fileURLWithPath: "/Applications/Clearway.app"))

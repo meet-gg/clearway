@@ -8,6 +8,28 @@ public enum StorageChecks {
         f += treemapChecks()
         f += ruleChecks()
         f += parserChecks()
+        f += accessChecks()
+        return f
+    }
+
+    static func accessChecks() -> [String] {
+        var f: [String] = []
+        func expect(_ ok: Bool, _ name: String) { if !ok { f.append(name) } }
+        // Access gate: other apps' data needs Full Disk Access; personal folders only in quiet mode
+        let h = FileSizer.home.path
+        expect(Access.isAppData(h + "/Library/Containers/com.docker.docker/Data"), "containers are app data")
+        expect(!Access.isAppData(h + "/Library/Containers/dev.clearway.mac/Data"), "own container allowed")
+        expect(!Access.isAppData(h + "/Library/Caches/com.foo"), "caches aren't app data")
+        expect(Access.isUserFolder(h + "/Documents/x") && Access.isUserFolder("/Volumes/USB/x") && !Access.isUserFolder(h + "/Developer/x"), "user folders")
+        if !Access.hasFullDiskAccess {
+            expect(Access.mayRead(h + "/Documents/x"), "user-started tools may read Documents")
+            expect(!Access.$quiet.withValue(true) { Access.mayRead(h + "/Documents/x") }, "automatic scans skip Documents")
+            expect(!Access.mayRead(h + "/Library/Containers/com.docker.docker"), "no app data without Full Disk Access")
+        }
+        expect(CleanupRules.isMacOSInstaller("Install macOS Sequoia.app") && !CleanupRules.isMacOSInstaller("Installer.app"), "macOS installer names")
+        expect(CleanupRules.isDependencyFolder("node_modules", contains: { _ in false }) && CleanupRules.isDependencyFolder(".venv", contains: { $0 == "pyvenv.cfg" })
+               && !CleanupRules.isDependencyFolder("env", contains: { _ in false }), "dependency folders")
+        expect(CleanupRules.isIdleProject(lastChange: Date().addingTimeInterval(-100 * 86400)) && !CleanupRules.isIdleProject(lastChange: Date()), "idle projects")
         return f
     }
 

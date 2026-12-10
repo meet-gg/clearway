@@ -50,6 +50,12 @@ public enum CleanupRules {
     public static let localModelsID = "local-models"
     public static let iosBackupsID = "ios-backups"
     public static let iosUpdatesID = "ios-updates"
+    public static let chatCachesID = "chat-caches"
+    public static let mediaCachesID = "media-caches"
+    public static let projectDepsID = "project-deps"
+    public static let vmDisksID = "vm-disks"
+    public static let androidID = "android"
+    public static let installersID = "macos-installers"
 
     // MARK: The rule table
 
@@ -66,6 +72,12 @@ public enum CleanupRules {
         CleanupRule(id: packageCachesID, title: "Package manager caches",
                     detail: "Downloaded copies of libraries from npm, Yarn, pnpm, Gradle, Cargo, Bun, pip, Go and Homebrew. Fetched again on the next install.",
                     symbol: "cube.box", safety: .safe, sources: [.paths(packageCachePaths)]),
+        CleanupRule(id: chatCachesID, title: "Chat and meeting app caches",
+                    detail: "Web and GPU caches from Slack, Discord, Teams, Zoom, WhatsApp and Spotify. Your messages and settings stay; the apps rebuild these.",
+                    symbol: "bubble.left.and.bubble.right", safety: .safe, sources: [.custom]),
+        CleanupRule(id: mediaCachesID, title: "Media and creative app caches",
+                    detail: "Adobe's media cache, attachments Mail saved when you opened them, and Steam shader caches. All are recreated when needed.",
+                    symbol: "photo.stack", safety: .safe, sources: [.paths(mediaCachePaths)]),
         CleanupRule(id: xcodeBuildID, title: "Xcode build data",
                     detail: "Intermediate build products and simulator caches. Xcode recreates them on the next build.",
                     symbol: "hammer", safety: .safe,
@@ -92,6 +104,18 @@ public enum CleanupRules {
         CleanupRule(id: localModelsID, title: "Local AI models",
                     detail: "Model weights downloaded for Ollama, LM Studio and Hugging Face. Large, but you will have to download them again to use them.",
                     symbol: "cpu", safety: .review, sources: [.custom]),
+        CleanupRule(id: projectDepsID, title: "Old project dependencies",
+                    detail: "node_modules and Python virtual environments in projects you haven't touched for 3 months. Reinstall with npm install or pip install when you return.",
+                    symbol: "folder.badge.gearshape", safety: .review, sources: [.custom]),
+        CleanupRule(id: vmDisksID, title: "Docker and virtual machine disks",
+                    detail: "Disk images for Docker, OrbStack, Colima and UTM. Removing one deletes every container, image and volume inside it; prefer 'docker system prune' to trim Docker.",
+                    symbol: "shippingbox.circle", safety: .review, sources: [.custom]),
+        CleanupRule(id: androidID, title: "Android emulators and system images",
+                    detail: "Emulators (AVDs) and the system images they boot from. Recreate them in Android Studio's Device Manager if needed.",
+                    symbol: "smartphone", safety: .review, sources: [.custom]),
+        CleanupRule(id: installersID, title: "macOS installers",
+                    detail: "'Install macOS' apps left in Applications after an upgrade. Keep one only if you make bootable installers.",
+                    symbol: "externaldrive.badge.plus", safety: .review, sources: [.custom]),
         CleanupRule(id: iosBackupsID, title: "iPhone and iPad backups",
                     detail: "Local device backups made by Finder. Keep any you might need to restore a device.",
                     symbol: "iphone", safety: .review, sources: [.custom]),
@@ -114,7 +138,82 @@ public enum CleanupRules {
         "~/Library/Caches/pip",
         "~/go/pkg/mod/cache",
         "~/Library/Caches/Homebrew",
+        "~/.cache/uv",
+        "~/Library/Caches/pypoetry",
+        "~/.cache/pre-commit",
+        "~/Library/Caches/CocoaPods",
+        "~/.conda/pkgs",
     ]
+
+    // MARK: Chat, media and creative apps
+
+    public struct AppCache: Sendable, Hashable {
+        public let name: String
+        public let bundleIDs: [String]
+        public let paths: [String]
+    }
+
+    static func electronCaches(_ folder: String) -> [String] {
+        ["Cache", "Code Cache", "GPUCache", "DawnWebGPUCache", "Service Worker/CacheStorage", "Service Worker/ScriptCache"]
+            .map { "~/Library/Application Support/\(folder)/\($0)" }
+    }
+
+    public static let chatApps: [AppCache] = [
+        AppCache(name: "Slack", bundleIDs: ["com.tinyspeck.slackmacgap"],
+                 paths: electronCaches("Slack") + electronCaches("Slack/Partitions")),
+        AppCache(name: "Discord", bundleIDs: ["com.hnc.Discord"], paths: electronCaches("discord")),
+        AppCache(name: "Teams", bundleIDs: ["com.microsoft.teams2", "com.microsoft.teams"],
+                 paths: ["~/Library/Containers/com.microsoft.teams2/Data/Library/Caches"] + electronCaches("Microsoft/Teams")),
+        AppCache(name: "Zoom", bundleIDs: ["us.zoom.xos"], paths: ["~/Library/Application Support/zoom.us/AutoUpdater"]),
+        AppCache(name: "WhatsApp", bundleIDs: ["net.whatsapp.WhatsApp", "desktop.WhatsApp"],
+                 paths: ["~/Library/Containers/net.whatsapp.WhatsApp/Data/Library/Caches"]),
+        AppCache(name: "Spotify", bundleIDs: ["com.spotify.client"],
+                 paths: ["~/Library/Application Support/Spotify/PersistentCache/Storage"]),
+    ]
+
+    public static let mediaCachePaths: [String] = [
+        "~/Library/Application Support/Adobe/Common/Media Cache Files",
+        "~/Library/Application Support/Adobe/Common/Media Cache",
+        "~/Library/Application Support/Adobe/Common/Peak Files",
+        "~/Library/Containers/com.apple.mail/Data/Library/Mail Downloads",
+        "~/Library/Application Support/Steam/steamapps/shadercache",
+        "~/Library/Application Support/Steam/steamapps/temp",
+    ]
+
+    // MARK: Project dependencies
+
+    /// Folder names that hold reinstallable dependencies.
+    public static func isDependencyFolder(_ name: String, contains: (String) -> Bool) -> Bool {
+        if name == "node_modules" { return true }
+        if name == ".venv" || name == "venv" || name == "env" { return contains("pyvenv.cfg") }
+        return false
+    }
+
+    /// A project counts as idle when nothing at its top level changed for `days`.
+    public static func isIdleProject(lastChange: Date?, days: Int = 90, now: Date = Date()) -> Bool {
+        guard let lastChange else { return false }
+        return now.timeIntervalSince(lastChange) > Double(days) * 86400
+    }
+
+    // MARK: Virtual machines
+
+    public struct VMDisk: Sendable, Hashable {
+        public let name: String
+        public let path: String
+        public let bundleIDs: [String]
+    }
+
+    public static let vmDisks: [VMDisk] = [
+        VMDisk(name: "Docker Desktop", path: "~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw", bundleIDs: ["com.docker.docker"]),
+        VMDisk(name: "OrbStack", path: "~/.orbstack/data", bundleIDs: ["dev.kdrag0n.MacVirt"]),
+        VMDisk(name: "Colima", path: "~/.colima/_lima", bundleIDs: []),
+        VMDisk(name: "UTM", path: "~/Library/Containers/com.utmapp.UTM/Data/Documents", bundleIDs: ["com.utmapp.UTM"]),
+    ]
+
+    /// "Install macOS Sequoia.app" and friends.
+    public static func isMacOSInstaller(_ name: String) -> Bool {
+        name.hasPrefix("Install macOS") && name.hasSuffix(".app")
+    }
 
     // MARK: App caches
 

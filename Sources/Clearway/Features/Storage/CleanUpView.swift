@@ -20,7 +20,7 @@ final class CleanUpModel: ObservableObject {
         guard !scanning else { return }
         scanning = true
         let days = AppSettings.shared.sessionAgeDays
-        let result = await CleanupScanner.scan(sessionAgeDays: days)
+        let result = await Access.$quiet.withValue(true) { await CleanupScanner.scan(sessionAgeDays: days) }
         groups = result.groups
         notes = result.notes
         selected = Set(result.groups.filter { $0.safety.preselected && !$0.isEmpty }.map(\.id))

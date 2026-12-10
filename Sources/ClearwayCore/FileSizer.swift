@@ -16,8 +16,9 @@ public enum FileSizer {
         return URL(fileURLWithPath: path)
     }
 
+    /// True if the item exists and may be read without a privacy prompt (see `Access`).
     public static func exists(_ url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: url.path)
+        Access.mayRead(url) && FileManager.default.fileExists(atPath: url.path)
     }
 
     /// Allocated size of a single file (not recursive).
@@ -30,20 +31,34 @@ public enum FileSizer {
     public static func size(of url: URL, excluding: [URL] = Exclusions.current()) -> Int64 {
         let fm = FileManager.default
         var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        guard Access.mayRead(url), fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
         if Exclusions.isExcluded(url, by: excluding) { return 0 }
         if let v = try? url.resourceValues(forKeys: [.isSymbolicLinkKey]), v.isSymbolicLink == true { return 0 }
         if !isDir.boolValue { return fileSize(url) }
-        guard let e = fm.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { return 0 }
+        return treeSize(url.path, excluding: excluding.map { $0.standardizedFileURL.path })
+    }
+
+    /// Fast recursive walk with fts(3), like `du`: allocated blocks (so sparse files count their real size),
+    /// no symlinks followed, no crossing into other volumes. Directories in `excluding` are skipped.
+    static func treeSize(_ path: String, excluding: [String]) -> Int64 {
         var total: Int64 = 0
-        for case let child as URL in e {
-            if !excluding.isEmpty, Exclusions.isExcluded(child, by: excluding) {
-                e.skipDescendants(); continue
+        guard let root = strdup(path) else { return 0 }
+        defer { free(root) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [root, nil]
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return 0 }
+        defer { fts_close(fts) }
+        while let ent = fts_read(fts) {
+            switch Int32(ent.pointee.fts_info) {
+            case FTS_D:
+                let p = String(cString: ent.pointee.fts_path)
+                if !Access.mayRead(p) || (!excluding.isEmpty && excluding.contains(where: { p == $0 || p.hasPrefix($0 + "/") })) {
+                    fts_set(fts, ent, FTS_SKIP)
+                }
+            case FTS_F, FTS_DEFAULT:
+                if let st = ent.pointee.fts_statp { total += Int64(st.pointee.st_blocks) * 512 }
+            default:
+                break
             }
-            guard let v = try? child.resourceValues(forKeys: Set(keys)) else { continue }
-            if v.isSymbolicLink == true { continue }
-            if v.isDirectory == true { continue }
-            total += Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
         }
         return total
     }
@@ -51,7 +66,9 @@ public enum FileSizer {
     /// Sizes the direct children of a folder concurrently.
     public static func childSizes(of url: URL, includeHidden: Bool = true) async -> [FoundFile] {
         let opts: FileManager.DirectoryEnumerationOptions = includeHidden ? [] : [.skipsHiddenFiles]
-        guard let children = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: opts) else { return [] }
+        guard Access.mayRead(url),
+              let all = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: opts) else { return [] }
+        let children = all.filter { Access.mayRead($0) }
         let excl = Exclusions.current()
         return await withTaskGroup(of: FoundFile?.self) { group in
             for child in children {

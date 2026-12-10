@@ -25,7 +25,17 @@ echo "    macOS $OS, $ARCH"
 (( ${OS%%.*} >= 14 )) || fail "Clearway needs macOS 14 Sonoma or later. This Mac has macOS $OS."
 ok "supported"
 
-DEST="/Applications"
+# Update an existing installation in place (never leave a second copy); otherwise use /Applications.
+EXISTING=""
+for d in /Applications "$HOME/Applications"; do
+  [[ -d "$d/Clearway.app" ]] && { EXISTING="$d/Clearway.app"; break; }
+done
+if [[ -z "$EXISTING" ]]; then
+  EXISTING=$(mdfind "kMDItemCFBundleIdentifier == 'dev.clearway.mac'" 2>/dev/null | grep -E '\.app$' | grep -vE '^/Volumes/|/\.Trash/|AppTranslocation|/build/' | head -1)
+fi
+DEST="${EXISTING:+$(dirname "$EXISTING")}"
+DEST="${DEST:-/Applications}"
+[[ -n "$EXISTING" ]] && echo "    Found Clearway at $EXISTING, updating it in place"
 if [[ ! -w "$DEST" ]]; then
   DEST="$HOME/Applications"
   mkdir -p "$DEST" || fail "Can't create $DEST."
@@ -50,11 +60,12 @@ mv "$TMP/x/Clearway.app" "$DEST/" || fail "Can't move Clearway into $DEST."
 ok "$APP"
 
 step "Allowing Clearway to open"
-# Not notarized yet: remove the download quarantine and re-sign for this Mac,
-# so macOS doesn't show "Not Opened" or "is damaged".
+# Not notarized yet: remove the download quarantine so macOS doesn't show "Not Opened".
+# The app keeps its own signature (so permissions survive updates); only a broken one is replaced.
 xattr -cr "$APP" 2>/dev/null
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || fail "Couldn't sign the app on this Mac."
-codesign --verify --deep --strict "$APP" 2>/dev/null || fail "The app's signature isn't valid."
+if ! codesign --verify --deep --strict "$APP" 2>/dev/null; then
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || fail "Couldn't sign the app on this Mac."
+fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null
 ok "ready"
 

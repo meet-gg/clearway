@@ -35,8 +35,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>Clearway</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -46,5 +46,22 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --deep -s - "$APP"
+# Sign with Clearway's stable self-signed identity when available, so macOS keeps the app's
+# permissions (Full Disk Access, automation) across updates. Falls back to ad-hoc signing.
+#   Local: .signing/clearway.keychain-db + .signing/password.txt (git-ignored)
+#   CI:    CLEARWAY_KEYCHAIN + CLEARWAY_KEYCHAIN_PASSWORD (set up from repository secrets)
+KC="${CLEARWAY_KEYCHAIN:-$PWD/.signing/clearway.keychain-db}"
+KC_PASS="${CLEARWAY_KEYCHAIN_PASSWORD:-$(cat .signing/password.txt 2>/dev/null || true)}"
+ID=""
+if [[ -f "$KC" ]]; then
+  security unlock-keychain -p "$KC_PASS" "$KC" 2>/dev/null || true
+  ID=$(security find-certificate -a -Z -c "Clearway Self-Signed" "$KC" 2>/dev/null | awk '/SHA-1/{print $3; exit}')
+fi
+if [[ -n "$ID" ]]; then
+  codesign --force --deep --keychain "$KC" -s "$ID" "$APP"
+  echo "Signed with the Clearway identity"
+else
+  codesign --force --deep -s - "$APP"
+  echo "Signed ad-hoc (no Clearway identity found; permissions reset on each update)"
+fi
 echo "Built $APP"
