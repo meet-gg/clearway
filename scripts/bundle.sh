@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds Clearway and assembles build/Clearway.app (ad-hoc signed).
+# Builds Clearway and assembles build.noindex/Clearway.app (ad-hoc signed).
 # Usage: scripts/bundle.sh [--universal]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,11 +14,11 @@ for arch in "${ARCH_LIST[@]}"; do
   swift build -c release --product Clearway --triple "$arch-apple-macosx14.0" --build-path ".build-$arch"
   BINS+=("$(swift build -c release --product Clearway --triple "$arch-apple-macosx14.0" --build-path ".build-$arch" --show-bin-path)/Clearway")
 done
-BIN=build/Clearway-bin
-mkdir -p build
+BIN=build.noindex/Clearway-bin
+mkdir -p build.noindex
 lipo -create "${BINS[@]}" -output "$BIN"
 
-APP=build/Clearway.app
+APP=build.noindex/Clearway.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Clearway"

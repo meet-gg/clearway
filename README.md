@@ -95,7 +95,7 @@ Install the Mac app "Clearway" (open source: https://github.com/meet-gg/clearway
    - make sure the Command Line Tools are installed (`xcode-select -p`, otherwise ask me to run `xcode-select --install`)
    - git clone https://github.com/meet-gg/clearway.git /tmp/clearway && cd /tmp/clearway
    - scripts/bundle.sh
-   - move build/Clearway.app to /Applications, run `xattr -cr /Applications/Clearway.app`, then open it
+   - move build.noindex/Clearway.app to /Applications, run `xattr -cr /Applications/Clearway.app`, then open it
 4. Confirm Clearway is in /Applications and running.
 
 Don't use sudo and don't change anything else on my Mac.
@@ -185,15 +185,15 @@ You need macOS 14+ and the Xcode **Command Line Tools** (`xcode-select --install
 ```sh
 git clone https://github.com/meet-gg/clearway.git
 cd clearway
-scripts/bundle.sh             # builds build/Clearway.app (add --universal for Intel too)
-open build/Clearway.app
+scripts/bundle.sh             # builds build.noindex/Clearway.app (add --universal for Intel too)
+open build.noindex/Clearway.app
 ```
 
 Useful extras:
 
 ```sh
 swift run ClearwayChecks                          # self-checks for every area
-open build/Clearway.app --args --tool cleanUp     # open straight to a page
+open build.noindex/Clearway.app --args --tool cleanUp     # open straight to a page
 ```
 
 ### Project layout
@@ -217,7 +217,7 @@ scripts/
 
 Bump the version in `scripts/bundle.sh` and add release notes in `docs/releases/vX.Y.Z.md`, then either:
 
-- **Build locally:** run `scripts/make-dmg.sh`, create a release on GitHub and attach `build/Clearway.dmg` and `build/Clearway.zip` (keep these exact names; the download links and installer use them), or
+- **Build locally:** run `scripts/make-dmg.sh`, create a release on GitHub and attach `build.noindex/Clearway.dmg` and `build.noindex/Clearway.zip` (keep these exact names; the download links and installer use them), or
 - **Let CI do it:** `git tag v0.2.0 && git push origin v0.2.0`, and GitHub Actions builds, signs and publishes the release. The installed apps then offer the update by themselves.
 
 Signing: releases use one stable self-signed identity (repository secrets `CLEARWAY_P12` and `CLEARWAY_P12_PASSWORD`), so macOS keeps Clearway's permissions across updates. Without the secrets, CI falls back to ad-hoc signing.

@@ -39,7 +39,7 @@ jobs:
         run: swift run ClearwayChecks
       - name: Check version matches tag
         run: |
-          V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build/Clearway.app/Contents/Info.plist)
+          V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build.noindex/Clearway.app/Contents/Info.plist)
           [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "App version $V doesn't match tag $GITHUB_REF_NAME"; exit 1; }
       - name: Release
         env:
@@ -47,4 +47,4 @@ jobs:
         run: |
           NOTES="docs/releases/${GITHUB_REF_NAME}.md"
           if [ -f "$NOTES" ]; then ARGS=(--notes-file "$NOTES"); else ARGS=(--generate-notes); fi
-          gh release create "$GITHUB_REF_NAME" build/Clearway.zip build/Clearway.dmg --title "Clearway ${GITHUB_REF_NAME#v}" "${ARGS[@]}"
+          gh release create "$GITHUB_REF_NAME" build.noindex/Clearway.zip build.noindex/Clearway.dmg --title "Clearway ${GITHUB_REF_NAME#v}" "${ARGS[@]}"
